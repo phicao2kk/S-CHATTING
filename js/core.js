@@ -746,3 +746,77 @@ document.addEventListener('touchstart',e=>{
 },{passive:true});
 ['blur','pagehide','pageshow','focus'].forEach(ev=>window.addEventListener(ev,()=>resetScrollChrome(450)));
 document.addEventListener('visibilitychange',()=>resetScrollChrome(450));
+
+/* ================== AI HELPER & 2-LAYER MODERATION ================== */
+let _lastAiCallAt = 0;
+function checkAiCooldown(ms = 10000) {
+  const left = Math.ceil((_lastAiCallAt + ms - Date.now()) / 1000);
+  if (left > 0) { showToast(`⏳ Chờ ${left} giây nữa rồi gọi AI tiếp nhé!`, 'amber'); return false; }
+  _lastAiCallAt = Date.now();
+  return true;
+}
+
+async function callAiApi(payload) {
+  const r = await fetch('/api/ai', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.ok === false) throw new Error(j.error || `AI HTTP ${r.status}`);
+  return j;
+}
+
+const _BAD_RE = /\b(địt|đụ|lồn|cặc|buồi|đm|đ.m|đ!t|vcl|v.c.l|vkl|vl|đéo|chó đẻ|súc vật|đĩ|cave|lừa đảo|chuyển khoản|hack nick|clip nóng|khỏa thân|18\+|sex|xxx)\b/i;
+const _SUSPICIOUS_RE = /([đd][.\s_*!-]*[mmd]|[vc][.\s_*!-]*[cl]|l[ồo0][n]|c[ặa][c]|b[uư][oồ]i|https?:\/\/|stk|tài khoản ngân hàng|chuyển tiền|momo|thẻ cào|18\+|nude|sexy)/i;
+
+async function downscaleDataUrl(dataUrl, maxSide = 384, q = 0.55) {
+  if (!safeImg(dataUrl)) return '';
+  try {
+    const im = new Image(); im.src = dataUrl;
+    await new Promise((res, rej) => { im.onload = res; im.onerror = rej; });
+    const k = Math.min(1, maxSide / Math.max(im.width || 1, im.height || 1));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.width * k));
+    c.height = Math.max(1, Math.round(im.height * k));
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', q);
+  } catch (_) { return dataUrl; }
+}
+
+async function moderateContent({ text = '', img = '', source = 'Nội dung', alwaysCheckText = false } = {}) {
+  const clean = String(text || '').trim();
+  const hasImg = !!safeImg(img);
+  if (!clean && !hasImg) return { safe: true };
+
+  // Lớp 1: Nếu không có ảnh và chữ hoàn toàn sạch -> cho qua ngay (0 tốn API)
+  const hitBad = _BAD_RE.test(clean), hitSus = _SUSPICIOUS_RE.test(clean);
+  if (!hasImg && !alwaysCheckText && !hitBad && !hitSus) return { safe: true, skipped: true };
+
+  // Lớp 2: Gọi AI kiểm duyệt
+  try {
+    const smallImg = hasImg ? await downscaleDataUrl(img, 384, 0.55) : '';
+    const res = await callAiApi({ action: 'moderate', text: clean, img: smallImg });
+    if (res && res.safe === false) {
+      if (me && res.severity === 'high') {
+        root.child('reports').push({
+          reporterUid: 'ai_bot',
+          reporterName: '🤖 Robot Kiểm duyệt AI',
+          targetKey: source,
+          targetName: users[me.uid]?.name || me.email || me.uid,
+          targetUid: me.uid,
+          category: `AI chặn (${res.category || 'vi phạm'})`,
+          subCategory: source,
+          recentMessages: [clean || '[Không có chữ]', hasImg ? '[Ảnh vi phạm 18+/nhạy cảm đã bị AI chặn]' : ''].filter(Boolean),
+          at: TS
+        }).catch(() => {});
+      }
+      return { safe: false, reason: res.reason || 'Nội dung vi phạm tiêu chuẩn cộng đồng S-Chat.' };
+    }
+    return { safe: true };
+  } catch (_) {
+    // Nếu AI hết quota/mạng lỗi -> vẫn chặn các từ tục rõ ràng ở Lớp 1
+    if (hitBad) return { safe: false, reason: 'Nội dung chứa từ ngữ không phù hợp trên S-Chat.' };
+    return { safe: true };
+  }
+}

@@ -798,7 +798,16 @@ function mountChatRoom(container, key, opts, mode='popup'){
       qb.append(el('div','',t),el('div','text-[10px] text-blue-300 mt-0.5','Đang gửi...'));
       qRow.append(qb); msgs.append(qRow); msgs.scrollTop=msgs.scrollHeight; syncNetBanner(false);
       window._refreshMsgListSnippets?.(); renderFriends();
-    }else ref.push(payload).catch(fail);
+    }else{
+      ref.push(payload).catch(fail);
+      if(/^@ai\b/i.test(t)&&checkAiCooldown(10000)){
+        const q=t.replace(/^@ai\s*/i,'').trim()||'Chào bạn!';
+        const ctx=Object.values(latestData||{}).filter(x=>x&&x.text&&!x.recalled&&!x.sysType).slice(-8).map(x=>`${users[x.uid]?.name||'Thành viên'}: ${x.text}`).join('\n');
+        callAiApi({action:'chat',prompt:q,context:ctx}).then(res=>{
+          if(res.reply) ref.push({uid:me.uid,text:'🤖 S-Chat AI:\n'+res.reply,at:TS}).catch(()=>{});
+        }).catch(fail);
+      }
+    }
   };
 
   const ctrl={
@@ -1183,6 +1192,19 @@ function showMsgMenu(anchor,mid,m,msgRef){
   setTimeout(()=>document.addEventListener('click',function h(e){ if(!menu.contains(e.target)){ menu.remove(); document.removeEventListener('click',h); } }),50);
 }
 
+async function summarizeChatRoom(key,rk,info){
+  if(!checkAiCooldown(10000))return;
+  showToast('🤖 Đang đọc & tóm tắt tin nhắn gần đây...','blue');
+  try{
+    const ref=info.isGroup?root.child(`groups/${info.gid}/messages`):root.child('chats/'+roomOf(info.peerUid));
+    const snap=await ref.limitToLast(45).once('value');
+    const lines=Object.values(snap.val()||{}).filter(m=>m&&m.text&&!m.recalled&&!m.sysType).map(m=>`${users[m.uid]?.name||'Thành viên'}: ${m.text}`);
+    if(lines.length<3) return showToast('Đoạn chat chưa đủ tin nhắn để tóm tắt','amber');
+    const res=await callAiApi({action:'summarize',messages:lines});
+    openWebDialog({title:'✨ Tóm tắt: '+(info.title||'Đoạn chat'),msg:res.summary||'Không có nội dung tóm tắt.',okText:'Đóng',danger:false});
+  }catch(err){ fail(err); }
+}
+
 function showChatHeaderMenu(anchor,key,info){
   document.querySelectorAll('.chat-menu,.u477-pk').forEach(x=>x.remove());
   const menu=el('div','chat-menu'), m=metaOf(key);
@@ -1193,6 +1215,7 @@ function showChatHeaderMenu(anchor,key,info){
     ...(info.isGroup?[{icon:'fa-users',label:`Thành viên nhóm (${memCnt})`,onClick:()=>openGroupMembersModal(info.gid)}]:[]),
     {icon:'fa-palette',label:'Chủ đề đoạn chat',onClick:()=>openChatThemeModal(key,rk,info)},
     {icon:'fa-smile',label:'Biểu tượng cảm xúc',onClick:()=>openChatEmojiModal(key,rk,info)},
+    {icon:'fa-wand-magic-sparkles',label:'Tóm tắt đoạn chat (AI)',onClick:()=>summarizeChatRoom(key,rk,info)},
     {icon:'fa-photo-video',label:'File phương tiện và file',onClick:()=>openChatMediaModal(key,rk,info)},
     {icon:'fa-bell',label:'Nhạc chuông thông báo',onClick:()=>openRingtoneModal(info.isGroup?'g_'+info.gid:info.peerUid)},
     {sep:true},

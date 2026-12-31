@@ -309,7 +309,7 @@ function renderDatingWizard(){
     if(!safeImg(dtDraft.photo)) im.classList.add('hidden');
     const chg=el('label','block py-2.5 text-center text-xs font-bold bg-white/10 hover:bg-white/15 cursor-pointer','Thay đổi ảnh');
     const fi=el('input'); fi.type='file'; fi.accept='image/*'; fi.className='hidden';
-    fi.onchange=async()=>{ const f=fi.files[0]; if(!f)return; dtDraft.photo=await compressImage(f,800,.75); im.src=dtDraft.photo; im.classList.remove('hidden'); };
+    fi.onchange=async()=>{ const f=fi.files[0]; if(!f)return; const pic=await compressImage(f,800,.75); const mod=await moderateContent({img:pic,source:'Ảnh hồ sơ Hẹn hò'}); if(!mod.safe){ fi.value=''; return showToast('🚫 '+mod.reason,'red'); } dtDraft.photo=pic; im.src=dtDraft.photo; im.classList.remove('hidden'); };
     chg.append(fi); box.append(im,chg); top.append(box);
   }else if(dtStep===9){
     top.append(el('h3','text-xl font-extrabold','Xác nhận hồ sơ Hẹn hò'));

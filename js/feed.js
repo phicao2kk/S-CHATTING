@@ -70,6 +70,23 @@ function openCreatePostModal(autoAction=null){
     b.onclick=()=>{ cpBg=bg; syncCpTextWrap(); }; return b;
   }));
   syncCpTextWrap();
+  if(!$('cpAiCapBtn')&&$('cpEmoBtn')){
+    const aiCap=el('button','text-xs font-bold px-2.5 py-1 rounded-full bg-blue-600/20 hover:bg-blue-600/35 text-blue-400 mr-1.5','✨ Gợi ý AI');
+    aiCap.type='button'; aiCap.id='cpAiCapBtn';
+    aiCap.onclick=async()=>{
+      if(!checkAiCooldown(6000))return;
+      aiCap.disabled=true; aiCap.textContent='⏳ Đang viết...';
+      try{
+        const res=await callAiApi({action:'generate',kind:'caption',hint:$('postInput').value.trim()||currentFeeling||currentCheckin});
+        if(res.text){
+          $('postInput').value=res.text;
+          if($('postAiFlag')&&!$('postAiFlag').checked) toggleCpAi();
+        }
+      }catch(err){ fail(err); }
+      aiCap.disabled=false; aiCap.textContent='✨ Gợi ý AI';
+    };
+    $('cpEmoBtn').before(aiCap);
+  }
   $('createPostModal').classList.remove('hidden');
   if(autoAction==='photo') $('postPhoto').click();
   else if(autoAction==='feeling') openFeelingModal();
@@ -128,6 +145,8 @@ $('createPostForm').onsubmit=async e=>{
     if(viewMode==='profile'&&viewingProfileUid&&viewingProfileUid!==me.uid) post.wallUid=viewingProfileUid;
     if(files.length===1) post.img=await compressImage(files[0],900,.7);
     else if(files.length>1) post.imgs=await Promise.all(files.map(f=>compressImage(f,800,.68)));
+    const mod=await moderateContent({text,img:post.img||(post.imgs&&post.imgs[0])||'',source:'Bài viết Bảng tin'});
+    if(!mod.safe){ showToast('🚫 '+mod.reason,'red'); $('postBtn').disabled=false; return; }
     await root.child('posts').push(post);
     $('postInput').value=''; cpBg=''; clearPostPhoto(); clearFeeling(); clearPostTags(); clearCheckin(); clearMilestone();
     closeModal('createPostModal'); showToast('Đã đăng bài viết','emerald');

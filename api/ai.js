@@ -1,0 +1,200 @@
+const shuffle = arr => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+const getKeys = name => String(process.env[name] || '')
+  .split(/[\s,;]+/)
+  .map(s => s.trim())
+  .filter(Boolean);
+
+function extractJson(raw) {
+  const s = String(raw || '').trim().replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+  const m = s.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch (_) { return null; }
+}
+
+async function fetchWithTimeout(url, opts, ms = 7500) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try {
+    return await fetch(url, { ...opts, signal: ac.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function callGroq(messages, { json = false, maxTokens = 450, temperature = 0.5 } = {}) {
+  const keys = shuffle(getKeys('GROQ_KEYS'));
+  if (!keys.length) throw new Error('No GROQ_KEYS');
+  const models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+  let lastErr = 'Groq failed';
+
+  for (const key of keys) {
+    for (const model of models) {
+      try {
+        const body = { model, messages, max_tokens: maxTokens, temperature };
+        if (json) body.response_format = { type: 'json_object' };
+        const r = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.choices?.[0]?.message?.content) return j.choices[0].message.content;
+        lastErr = j.error?.message || `Groq HTTP ${r.status}`;
+        if (r.status === 401 || r.status === 403 || r.status === 429) break;
+      } catch (e) {
+        lastErr = e.message || 'Groq timeout';
+      }
+    }
+  }
+  throw new Error(lastErr);
+}
+
+async function callGemini(prompt, { imgDataUrl = '', system = '', json = false, maxTokens = 450 } = {}) {
+  const all = getKeys('GEMINI_KEYS');
+  const keys = [
+    ...shuffle(all.filter(k => k.startsWith('AIza'))),
+    ...shuffle(all.filter(k => !k.startsWith('AIza')))
+  ];
+  if (!keys.length) throw new Error('No GEMINI_KEYS');
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const parts = [];
+  if (system) parts.push({ text: system + '\n\n' });
+  parts.push({ text: prompt || 'Hãy trả lời.' });
+
+  if (imgDataUrl) {
+    const m = String(imgDataUrl).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (m) parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
+  }
+
+  let lastErr = 'Gemini failed';
+  for (const key of keys) {
+    for (const model of models) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+        const genCfg = { maxOutputTokens: maxTokens, temperature: json ? 0.1 : 0.7 };
+        if (json) genCfg.responseMimeType = 'application/json';
+        const r = await fetchWithTimeout(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts }], generationConfig: genCfg })
+        });
+        const j = await r.json().catch(() => ({}));
+        const text = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+        if (r.ok && text) return text;
+        lastErr = j.error?.message || `Gemini HTTP ${r.status}`;
+        if (r.status === 400 || r.status === 401 || r.status === 403 || r.status === 429) break;
+      } catch (e) {
+        lastErr = e.message || 'Gemini timeout';
+      }
+    }
+  }
+  throw new Error(lastErr);
+}
+
+module.exports = async (req, res) => {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  try {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const action = String(body.action || 'chat');
+
+    if (action === 'moderate') {
+      const text = String(body.text || '').trim().slice(0, 2000);
+      const img = String(body.img || '');
+      if (!text && !img) return res.json({ ok: true, safe: true });
+
+      const sys = [
+        'Bạn là robot kiểm duyệt cho mạng xã hội S-Chat Social (tiếng Việt).',
+        'Kiểm tra xem nội dung/hình ảnh có chứa: chửi thề xúc phạm nặng (kể cả viết lách luật đ.m, v.c.l, nói lái), quấy rối tình dục, ảnh 18+/khỏa thân, bạo lực đẫm máu, hoặc lừa đảo chuyển khoản không.',
+        'Cho phép nói chuyện bình thường, trêu đùa nhẹ giữa bạn bè.',
+        'Chỉ trả về JSON: {"safe":true|false,"severity":"none"|"low"|"high","category":"ok"|"profanity"|"nsfw"|"scam"|"violence","reason":"lý do ngắn gọn tiếng Việt"}'
+      ].join(' ');
+
+      let raw = '';
+      if (img) {
+        raw = await callGemini(text ? `Kiểm tra ảnh và chữ: "${text}"` : 'Kiểm tra ảnh này có 18+, khỏa thân, khiêu dâm hay bạo lực máu me không.', {
+          imgDataUrl: img, system: sys, json: true, maxTokens: 180
+        });
+      } else {
+        try {
+          raw = await callGroq([{ role: 'system', content: sys }, { role: 'user', content: `Nội dung: "${text}"` }], { json: true, maxTokens: 180, temperature: 0.1 });
+        } catch (_) {
+          raw = await callGemini(`Nội dung: "${text}"`, { system: sys, json: true, maxTokens: 180 });
+        }
+      }
+      const parsed = extractJson(raw) || { safe: true, severity: 'none', category: 'ok', reason: '' };
+      return res.json({ ok: true, ...parsed });
+    }
+
+    if (action === 'chat') {
+      const prompt = String(body.prompt || '').trim().slice(0, 2000);
+      if (!prompt) return res.status(400).json({ error: 'Thiếu nội dung câu hỏi' });
+      const context = String(body.context || '').slice(0, 2000);
+      const sys = String(body.system || 'Bạn là trợ lý S-Chat AI thân thiện, trả lời tiếng Việt tự nhiên, ngắn gọn (tối đa 4 câu).');
+      const userText = context ? `Ngữ cảnh đoạn chat:\n${context}\n\nCâu hỏi: ${prompt}` : prompt;
+
+      let reply = '';
+      try {
+        reply = await callGroq([{ role: 'system', content: sys }, { role: 'user', content: userText }], { maxTokens: 420, temperature: 0.7 });
+      } catch (_) {
+        reply = await callGemini(userText, { system: sys, maxTokens: 420 });
+      }
+      return res.json({ ok: true, reply: reply.trim() });
+    }
+
+    if (action === 'summarize') {
+      const lines = Array.isArray(body.messages) ? body.messages.slice(-50).join('\n') : '';
+      if (!lines) return res.status(400).json({ error: 'Không có tin nhắn để tóm tắt' });
+      const sys = 'Hãy tóm tắt đoạn hội thoại sau bằng tiếng Việt thành 3-5 gạch đầu dòng ngắn gọn, nêu rõ ý chính và việc cần làm (nếu có).';
+      let summary = '';
+      try {
+        summary = await callGroq([{ role: 'system', content: sys }, { role: 'user', content: lines }], { maxTokens: 380, temperature: 0.3 });
+      } catch (_) {
+        summary = await callGemini(lines, { system: sys, maxTokens: 380 });
+      }
+      return res.json({ ok: true, summary: summary.trim() });
+    }
+
+    if (action === 'analyze-report') {
+      const cat = String(body.category || '');
+      const msgs = Array.isArray(body.recentMessages) ? body.recentMessages.join('\n') : '';
+      const sys = 'Bạn là trợ lý kiểm duyệt cho Admin S-Chat. Đọc lý do báo cáo và bằng chứng, đánh giá ngắn gọn: 1) Mức độ (Thấp/Trung bình/Nghiêm trọng), 2) Hành vi, 3) Đề xuất (Bỏ qua / Cảnh cáo / Khóa tài khoản).';
+      const content = `Lý do: ${cat}\n\nTin nhắn:\n${msgs || '(Không có)'}`;
+      let analysis = '';
+      try {
+        analysis = await callGroq([{ role: 'system', content: sys }, { role: 'user', content }], { maxTokens: 320, temperature: 0.2 });
+      } catch (_) {
+        analysis = await callGemini(content, { system: sys, maxTokens: 320 });
+      }
+      return res.json({ ok: true, analysis: analysis.trim() });
+    }
+
+    if (action === 'generate') {
+      const kind = String(body.kind || 'caption');
+      const hint = String(body.hint || '').slice(0, 300);
+      const sys = kind === 'truth'
+        ? 'Tạo 1 câu hỏi THẬT (Truth) thú vị, văn minh cho giới trẻ Việt Nam. Chỉ trả về đúng 1 câu.'
+        : kind === 'dare'
+          ? 'Tạo 1 thử thách THÁCH (Dare) vui vẻ, lành mạnh trong phòng voice/chat. Chỉ trả về đúng 1 câu.'
+          : 'Viết 1 caption đăng mạng xã hội tiếng Việt thật tự nhiên, bắt trend, kèm 2-3 emoji. Chỉ trả về nội dung caption.';
+      let text = '';
+      try {
+        text = await callGroq([{ role: 'system', content: sys }, { role: 'user', content: hint || 'Tạo ngay' }], { maxTokens: 160, temperature: 0.9 });
+      } catch (_) {
+        text = await callGemini(hint || 'Tạo ngay', { system: sys, maxTokens: 160 });
+      }
+      return res.json({ ok: true, text: text.trim().replace(/^"|"$/g, '') });
+    }
+
+    return res.status(400).json({ error: 'Invalid action' });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'AI error' });
+  }
+};

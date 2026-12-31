@@ -2319,6 +2319,16 @@ function openAdminDashboardModal() {
           pfB.onclick = () => { ov.remove(); openProfilePage(r.targetUid); };
           acts.append(banB, pfB);
         }
+        const aiB = el('button', 'px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white', '🤖 AI Phân tích');
+        aiB.onclick = async () => {
+          aiB.disabled = true; aiB.textContent = '⏳ Đang đọc...';
+          try {
+            const res = await callAiApi({ action: 'analyze-report', category: r.category, recentMessages: r.recentMessages || [] });
+            openWebDialog({ title: '🤖 Kết luận của AI', msg: res.analysis || 'Không phân tích được.', okText: 'Đã hiểu', danger: false });
+          } catch (err) { fail(err); }
+          aiB.disabled = false; aiB.textContent = '🤖 AI Phân tích';
+        };
+        acts.append(aiB);
         const resB = el('button', 'px-3 py-1.5 rounded-lg bg-blue-600 text-white', done ? 'Mở lại' : '✅ Đã xử lý');
         resB.onclick = () => root.child(`reports/${rid}/status`).set(done ? null : 'resolved').catch(fail);
         const delB = el('button', 'px-3 py-1.5 rounded-lg bg-white/10 text-red-400', '🗑️ Xóa');

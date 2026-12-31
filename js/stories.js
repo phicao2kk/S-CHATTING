@@ -763,6 +763,8 @@ $('storyForm').onsubmit = async e => {
     } else {
       it.bg = storyBg;
     }
+    const mod = await moderateContent({ text: [c, ...storyOverlays.map(o => o.text)].join(' '), img: it.img || '', source: 'Story 24h' });
+    if (!mod.safe) { showToast('🚫 ' + mod.reason, 'red'); $('storySubmit').disabled = false; $('storySubmit').textContent = 'Chia sẻ lên tin'; return; }
     await root.child('stories').push(it);
     $('storyForm').reset();
     closeModal('storyModal');

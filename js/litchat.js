@@ -793,12 +793,21 @@ function renderLcGroupRoom(wrap, rid) {
     const cForm = el('form', 'flex-1 min-w-0 flex items-center bg-white/10 rounded-full px-3.5 py-1.5 gap-1.5');
     const cInp = el('input', 'w-0 flex-1 bg-transparent text-xs sm:text-sm outline-none placeholder-white/50');
     cInp.id = 'lcRoomChatInp';
-    cForm.onsubmit = e => {
+    cForm.onsubmit = async e => {
       e.preventDefault();
       const cr = lcRooms[rid];
       const locked = !!cr?.chatLocked && cr.hostUid !== me.uid && !cr.deputies?.[me.uid];
-      const t = cInp.value.trim(); if (!t || locked) return; cInp.value = '';
-      root.child(`litchat/rooms/${rid}/messages`).push({ uid: me.uid, text: t, at: TS });
+      const t = cInp.value.trim(); if (!t || locked) return;
+      cInp.value = '';
+      const mod = await moderateContent({ text: t, source: 'Phòng thoại LitChat' });
+      if (!mod.safe) return showToast('🚫 ' + mod.reason, 'red');
+      await root.child(`litchat/rooms/${rid}/messages`).push({ uid: me.uid, text: t, at: TS });
+      if (/^@ai\b/i.test(t) && checkAiCooldown(10000)) {
+        const q = t.replace(/^@ai\s*/i, '').trim() || 'Chào cả phòng!';
+        callAiApi({ action: 'chat', prompt: q, system: 'Bạn là MC S-Chat AI trong phòng nói chuyện LitChat. Trả lời tiếng Việt vui vẻ, lịch sự, tối đa 3 câu.' })
+          .then(res => { if (res.reply) root.child(`litchat/rooms/${rid}/messages`).push({ uid: me.uid, sys: true, text: '🤖 S-Chat AI: ' + res.reply, at: TS }); })
+          .catch(fail);
+      }
     };
     const emoB = el('button', 'text-white/75 hover:text-amber-300 text-sm shrink-0 px-1'); emoB.type = 'button'; emoB.innerHTML = '<i class="far fa-smile"></i>';
     emoB.onclick = e => {
@@ -1007,9 +1016,17 @@ function renderLcGroupRoom(wrap, rid) {
         root.child(`litchat/rooms/${rid}/messages`).push({ uid: me.uid, text: chatText, at: TS }).catch(() => {});
       };
       const b1 = el('button', 'px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500', '💬 Thật');
-      b1.onclick = () => { const q = LC_TRUTHS[Math.floor(Math.random() * LC_TRUTHS.length)]; setG(a => `💬 ${a} chọn THẬT: ${q}`, `💬 THẬT: ${q}`); };
+      b1.onclick = async () => {
+        let q = LC_TRUTHS[Math.floor(Math.random() * LC_TRUTHS.length)];
+        if (checkAiCooldown(4000)) { try { const r = await callAiApi({ action: 'generate', kind: 'truth' }); if (r.text) q = r.text; } catch (_) {} }
+        setG(a => `💬 ${a} chọn THẬT: ${q}`, `💬 THẬT: ${q}`);
+      };
       const b2 = el('button', 'px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500', '🔥 Thách');
-      b2.onclick = () => { const d = LC_DARES[Math.floor(Math.random() * LC_DARES.length)]; setG(a => `🔥 ${a} chọn THÁCH: ${d}`, `🔥 THÁCH: ${d}`); };
+      b2.onclick = async () => {
+        let d = LC_DARES[Math.floor(Math.random() * LC_DARES.length)];
+        if (checkAiCooldown(4000)) { try { const r = await callAiApi({ action: 'generate', kind: 'dare' }); if (r.text) d = r.text; } catch (_) {} }
+        setG(a => `🔥 ${a} chọn THÁCH: ${d}`, `🔥 THÁCH: ${d}`);
+      };
       const b3 = el('button', 'px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500', '🎲 Xúc xắc');
       b3.onclick = () => { const n = 1 + Math.floor(Math.random() * 6); setG(a => `🎲 ${a} tung được ${n} điểm!`, `🎲 Tung xúc xắc được ${n} điểm!`); };
       const b4 = el('button', 'px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500', '✌️ Oẳn tù tì');
@@ -3057,6 +3074,8 @@ function openLcCreatePostModal(editSrc = null, autoAction = null, defaultLoc = '
     const t = txtEl.value.trim(), cleanPoll = pickedPoll.map(x => x.trim()).filter(Boolean);
     if (!t && !pickedImg && !pickedAudio && !pickedMusic && cleanPoll.length < 2) return showToast('Hãy viết nội dung hoặc thêm ảnh / nhạc / ghi âm!', 'amber');
     $('lcpSend').disabled = true;
+    const mod = await moderateContent({ text: t, img: pickedImg || '', source: 'Bảng tin ẩn danh LitChat' });
+    if (!mod.safe) { $('lcpSend').disabled = false; return showToast('🚫 ' + mod.reason, 'red'); }
     await root.child('litchat/posts').push({
       uid: me.uid, text: t, img: pickedImg || null, audio: pickedAudio || null, dur: pickedDur || null,
       music: pickedMusic || null, location: pickedLoc || null, bg: (pickedBg && !pickedImg) ? pickedBg : null,
