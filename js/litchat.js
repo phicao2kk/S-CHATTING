@@ -213,7 +213,13 @@ function initLitChatListeners() {
     }
   };
   window.addEventListener('beforeunload', quickExit);
-  window.addEventListener('pagehide', quickExit);
+  document.addEventListener('visibilitychange', () => {
+    const rid = lcActiveRoomId || lcMinRoomId;
+    if (!document.hidden && rid) {
+      document.querySelectorAll('#lcAudioPool audio').forEach(a => { a.play().catch(() => {}); });
+      syncLcRoomAudioMesh(rid);
+    }
+  });
 }
 
 const LC_ANON_NAMES = ['Cáo nhỏ', 'Mèo con', 'Gấu trúc', 'Kỳ lân', 'Ếch xanh', 'Sư tử', 'Thỏ bông', 'Bạch tuộc', 'Bướm xanh', 'Người bí ẩn', 'Robot nhỏ', 'Hoa anh đào'];
@@ -1931,39 +1937,16 @@ function syncLcRoomAudioMesh(rid) {
   const seats = r.seats || {}, seated = Object.values(seats).filter(Boolean).map(s => s.uid);
   const amSeated = seated.includes(me.uid);
   const targetPeers = amSeated ? Object.keys(r.members || {}).filter(u => u !== me.uid) : seated.filter(u => u !== me.uid);
-
   const sigRef = root.child(`litchat/rooms/${rid}/signals`);
-  if (!lcVoiceSignalsUnsub) {
-    const seen = new Set();
-    const fn = sigRef.on('value', async s => {
-      for (const [sid, item] of Object.entries(s.val() || {})) {
-        if (!item || item.to !== me.uid || seen.has(sid)) continue;
-        seen.add(sid);
-        const pc = lcVoicePeers[item.from];
-        if (!pc) continue;
-        try {
-          if (item.offer && pc.signalingState === 'stable') {
-            await pc.setRemoteDescription(new RTCSessionDescription(item.offer));
-            const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
-            sigRef.push({ from: me.uid, to: item.from, answer: { type: ans.type, sdp: ans.sdp } });
-          } else if (item.answer && pc.signalingState === 'have-local-offer') {
-            await pc.setRemoteDescription(new RTCSessionDescription(item.answer));
-          } else if (item.ice && pc.remoteDescription) {
-            pc.addIceCandidate(new RTCIceCandidate(item.ice)).catch(() => {});
-          }
-        } catch (_) {}
-      }
-    });
-    lcVoiceSignalsUnsub = () => sigRef.off('value', fn);
-  }
 
-  targetPeers.forEach(async pUid => {
+  const ensurePeer = pUid => {
     const existing = lcVoicePeers[pUid];
-    if (existing && existing._amSeated === amSeated) return;
+    if (existing && existing._amSeated === amSeated && existing.connectionState !== 'closed' && existing.connectionState !== 'failed') return existing;
     if (existing) { try { existing.close(); } catch (_) {} delete lcVoicePeers[pUid]; }
 
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
     pc._amSeated = amSeated;
+    pc._iceQ = [];
     lcVoicePeers[pUid] = pc;
 
     if (amSeated && lcLocalVoiceStream) {
@@ -1980,13 +1963,49 @@ function syncLcRoomAudioMesh(rid) {
       au.srcObject = e.streams[0];
       au.play().catch(() => {});
     };
-    pc.onicecandidate = e => { if (e.candidate) sigRef.push({ from: me.uid, to: pUid, ice: e.candidate.toJSON() }); };
+    pc.onicecandidate = e => { if (e.candidate) sigRef.push({ from: me.uid, to: pUid, ice: e.candidate.toJSON(), at: Date.now() }); };
+    return pc;
+  };
 
-    if (me.uid < pUid) {
+  if (!lcVoiceSignalsUnsub) {
+    const seen = new Set(), joinTs = Date.now() - 8000;
+    const fn = sigRef.on('value', async s => {
+      for (const [sid, item] of Object.entries(s.val() || {})) {
+        if (!item || item.to !== me.uid || seen.has(sid)) continue;
+        if (item.at && item.at < joinTs) { seen.add(sid); continue; }
+        seen.add(sid);
+        let pc = lcVoicePeers[item.from];
+        if (!pc && item.offer) pc = ensurePeer(item.from);
+        if (!pc) continue;
+        try {
+          if (item.offer) {
+            if (pc.signalingState !== 'stable') pc = ensurePeer(item.from);
+            await pc.setRemoteDescription(new RTCSessionDescription(item.offer));
+            while (pc._iceQ?.length) pc.addIceCandidate(new RTCIceCandidate(pc._iceQ.shift())).catch(() => {});
+            const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
+            sigRef.push({ from: me.uid, to: item.from, answer: { type: ans.type, sdp: ans.sdp }, at: Date.now() });
+          } else if (item.answer && pc.signalingState === 'have-local-offer') {
+            await pc.setRemoteDescription(new RTCSessionDescription(item.answer));
+            while (pc._iceQ?.length) pc.addIceCandidate(new RTCIceCandidate(pc._iceQ.shift())).catch(() => {});
+          } else if (item.ice) {
+            if (pc.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(item.ice)).catch(() => {});
+            else pc._iceQ.push(item.ice);
+          }
+        } catch (_) {}
+      }
+    });
+    lcVoiceSignalsUnsub = () => sigRef.off('value', fn);
+  }
+
+  targetPeers.forEach(async pUid => {
+    const hadPc = lcVoicePeers[pUid];
+    const needOffer = !hadPc || hadPc._amSeated !== amSeated || hadPc.connectionState === 'closed' || hadPc.connectionState === 'failed';
+    const pc = ensurePeer(pUid);
+    if (needOffer && me.uid < pUid) {
       try {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        sigRef.push({ from: me.uid, to: pUid, offer: { type: offer.type, sdp: offer.sdp } });
+        sigRef.push({ from: me.uid, to: pUid, offer: { type: offer.type, sdp: offer.sdp }, at: Date.now() });
       } catch (_) {}
     }
   });
