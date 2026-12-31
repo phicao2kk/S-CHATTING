@@ -268,7 +268,11 @@ function makeLcAvatar(uid, size = 'w-11 h-11 text-xl', showGender = true, forceA
     d = wrap;
   }
   if (showGender && (p.gender === 'Nữ' || p.gender === 'Nam')) {
-    const gBadge = el('span', `absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full text-[9px] font-bold text-white flex items-center justify-center border border-[#18191B] ${p.gender === 'Nữ' ? 'bg-pink-500' : 'bg-sky-500'}`, p.gender === 'Nữ' ? '♀' : '♂');
+    const isF = p.gender === 'Nữ';
+    const gBadge = el('span', `absolute -bottom-0.5 -right-0.5 w-[17px] h-[17px] rounded-full text-white flex items-center justify-center border-[1.5px] border-[#18191B] shadow ${isF ? 'bg-pink-500' : 'bg-sky-500'}`);
+    gBadge.innerHTML = isF
+      ? '<svg viewBox="0 0 16 16" class="w-2.5 h-2.5 block" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="8" cy="6" r="3.3"/><path d="M8 9.3v4.7M5.7 12h4.6"/></svg>'
+      : '<svg viewBox="0 0 16 16" class="w-2.5 h-2.5 block" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.6" cy="9.4" r="3.3"/><path d="M9 7l4.2-4.2M9.8 2.8h3.4v3.4"/></svg>';
     d.append(gBadge);
   }
   return d;
@@ -422,7 +426,7 @@ function renderLitChatPage() {
   const bellB = el('button', 'relative w-9 h-9 rounded-full bg-violet-600/20 hover:bg-violet-600/35 border border-violet-500/35 text-violet-300 flex items-center justify-center shrink-0');
   bellB.type = 'button'; bellB.title = 'Thông báo ẩn danh LitChat';
   bellB.innerHTML = `<i class="fas fa-bell text-sm"></i>${unLcNotifs ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center">${unLcNotifs > 9 ? '9+' : unLcNotifs}</span>` : ''}`;
-  bellB.onclick = openLcNotifModal;
+  bellB.onclick = e => { e.stopPropagation(); openLcNotifModal(bellB); };
   brandRow.append(brand, bellB);
 
   const tabs = el('div', 'grid grid-cols-3 gap-1 w-full sm:w-auto bg-[#242526] p-1 rounded-2xl sm:rounded-full border border-white/10 text-[11px] sm:text-xs font-bold');
@@ -2193,56 +2197,88 @@ function openLcDislikeSheet(pid) {
 const LC_REACTS = ['👍', '❤️', '😆', '😮', '😢', '😡'];
 const LC_REACT_LBL = { '👍': 'Thích', '❤️': 'Yêu thích', '😆': 'Haha', '😮': 'Wow', '😢': 'Buồn', '😡': 'Phẫn nộ' };
 
-function openLcNotifModal() {
-  $('lcNotifModal')?.remove();
-  const ov = el('div', 'fixed inset-0 z-[115] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4');
-  ov.id = 'lcNotifModal';
-  const card = el('div', 'glass-card w-full max-w-md rounded-b-none sm:rounded-2xl max-h-[80vh] flex flex-col overflow-hidden shadow-2xl');
-  card.innerHTML = `
-    <div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between shrink-0">
-      <h3 class="font-extrabold text-base text-violet-300"><i class="fas fa-bell mr-1.5"></i>Thông báo ẩn danh</h3>
-      <div class="flex items-center gap-2">
-        <button type="button" id="lcnReadAll" class="text-xs font-bold text-violet-400 hover:underline">Đánh dấu đã đọc</button>
-        <button type="button" id="lcnClose" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 text-sm">✕</button>
-      </div>
-    </div>
-    <div id="lcnList" class="p-3 space-y-1.5 overflow-y-auto flex-1"></div>`;
-  ov.append(card); document.body.append(ov);
+let _lcNotifTab = 'all';
+function openLcNotifModal(anchor) {
+  const existing = document.querySelector('.lc-notif-pan');
+  document.querySelectorAll('.u074-pan,.chat-menu,.u477-pk').forEach(x => x.remove());
+  if (existing) return;
+  if (typeof closeAccountMenu === 'function') closeAccountMenu();
 
-  const list = $('lcnList'), items = getLcNotifItems();
-  if (!items.length) list.append(el('div', 'text-xs text-gray-400 text-center py-10', 'Chưa có thông báo ẩn danh nào.'));
-  items.forEach(n => {
-    const unread = !lcNotifRead[n.id];
-    const row = el('button', `w-full flex items-start gap-3 p-2.5 rounded-xl text-left transition ${unread ? 'bg-violet-600/15 border border-violet-500/30' : 'hover:bg-white/5'}`);
-    row.type = 'button';
-    const avW = el('div', 'relative shrink-0');
-    avW.append(makeLcAvatar(n.fromUid, 'w-10 h-10 text-lg', false, true));
-    if (n.emoji) avW.append(el('span', 'absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#18191B] border border-white/15 text-xs flex items-center justify-center', n.emoji));
-    const txt = el('div', 'flex-1 min-w-0 text-xs');
-    const line = el('div', 'break-words');
-    line.append(el('b', 'text-violet-300', getLcProfile(n.fromUid).anonAlias), ' ', el('span', 'text-gray-200', n.text || ''));
-    txt.append(line, el('div', `text-[10.5px] mt-0.5 ${unread ? 'text-violet-400 font-bold' : 'text-gray-500'}`, fmtTime(n.at)));
-    row.append(avW, txt);
-    row.onclick = () => {
-      lcNotifRead[n.id] = 1; localStorage.setItem('lcNotifRead', JSON.stringify(lcNotifRead));
-      ov.remove();
-      if (n.pid) {
-        lcTab = 'feed'; _lcOpenCmtPids.add(n.pid);
-        renderLitChatPage();
-        setTimeout(() => document.querySelector(`[data-lc-pid="${n.pid}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
-      }
-    };
-    list.append(row);
-  });
+  const pan = el('div', 'u074-pan lc-notif-pan');
+  const head = el('div', 'p-3.5 pb-2 space-y-2.5 border-b border-white/10 shrink-0');
+  const topRow = el('div', 'flex items-center justify-between gap-2');
+  topRow.append(el('h3', 'font-extrabold text-lg', 'Thông báo ẩn danh'));
+  const markAll = el('button', 'text-xs font-semibold text-blue-400 hover:underline shrink-0', 'Đánh dấu đã đọc');
+  markAll.type = 'button';
+  topRow.append(markAll);
 
-  $('lcnReadAll').onclick = () => {
-    items.forEach(n => { lcNotifRead[n.id] = 1; });
+  const tabs = el('div', 'flex gap-2');
+  const tAll = el('button', 'px-3 py-1 rounded-full text-xs font-bold', 'Tất cả'); tAll.type = 'button';
+  const tUn = el('button', 'px-3 py-1 rounded-full text-xs font-bold', 'Chưa đọc'); tUn.type = 'button';
+  const syncTabs = () => {
+    tAll.className = `px-3 py-1 rounded-full text-xs font-bold ${_lcNotifTab === 'all' ? 'bg-blue-600/25 text-blue-300' : 'text-gray-400 hover:bg-white/5'}`;
+    tUn.className = `px-3 py-1 rounded-full text-xs font-bold ${_lcNotifTab === 'unread' ? 'bg-blue-600/25 text-blue-300' : 'text-gray-400 hover:bg-white/5'}`;
+  };
+  tabs.append(tAll, tUn);
+  head.append(topRow, tabs);
+
+  const body = el('div', 'p-2 overflow-y-auto no-scrollbar space-y-1 flex-1');
+  pan.append(head, body);
+
+  function drawList() {
+    body.replaceChildren();
+    const items = getLcNotifItems().filter(n => _lcNotifTab === 'all' || !lcNotifRead[n.id]);
+    if (!items.length) {
+      body.append(el('div', 'text-xs text-gray-400 py-8 text-center', _lcNotifTab === 'unread' ? 'Bạn đã đọc hết thông báo ẩn danh.' : 'Chưa có thông báo ẩn danh nào.'));
+      return;
+    }
+    items.forEach(n => {
+      const unread = !lcNotifRead[n.id];
+      const row = el('div', `flex items-start gap-3 p-2.5 rounded-xl hover:bg-white/5 cursor-pointer transition ${unread ? '' : 'opacity-75'}`);
+      const avW = el('div', 'relative shrink-0');
+      avW.append(makeLcAvatar(n.fromUid, 'w-11 h-11 text-lg', false, true));
+      if (n.emoji) avW.append(el('span', 'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#18191B] border border-white/15 text-[11px] flex items-center justify-center shadow', n.emoji));
+
+      const txt = el('div', 'flex-1 min-w-0 text-xs leading-snug');
+      const line = el('div', 'break-words');
+      line.append(el('b', 'font-bold text-gray-100', getLcProfile(n.fromUid).anonAlias), ' ', el('span', 'text-gray-300', n.text || ''));
+      txt.append(line, el('div', `text-[11px] mt-1 ${unread ? 'text-blue-400 font-semibold' : 'text-gray-500'}`, fmtTime(n.at)));
+
+      row.append(avW, txt);
+      if (unread) row.append(el('span', 'w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0 self-center'));
+      row.onclick = () => {
+        lcNotifRead[n.id] = 1; localStorage.setItem('lcNotifRead', JSON.stringify(lcNotifRead));
+        pan.remove();
+        if (n.pid) {
+          lcTab = 'feed'; _lcOpenCmtPids.add(n.pid);
+          renderLitChatPage();
+          setTimeout(() => document.querySelector(`[data-lc-pid="${n.pid}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+        }
+      };
+      body.append(row);
+    });
+  }
+
+  tAll.onclick = e => { e.stopPropagation(); _lcNotifTab = 'all'; syncTabs(); drawList(); };
+  tUn.onclick = e => { e.stopPropagation(); _lcNotifTab = 'unread'; syncTabs(); drawList(); };
+  markAll.onclick = e => {
+    e.stopPropagation();
+    getLcNotifItems().forEach(n => { lcNotifRead[n.id] = 1; });
     localStorage.setItem('lcNotifRead', JSON.stringify(lcNotifRead));
-    ov.remove();
+    drawList();
     renderLitChatPage();
   };
-  $('lcnClose').onclick = () => ov.remove();
-  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+
+  syncTabs(); drawList();
+  const rect = anchor ? anchor.getBoundingClientRect() : { left: innerWidth - 48, right: innerWidth - 16, top: 80, bottom: 116, width: 36 };
+  positionMenu(pan, rect, false, 16);
+  setTimeout(() => document.addEventListener('click', function h(e) {
+    if (!document.body.contains(pan)) { document.removeEventListener('click', h); return; }
+    if (!pan.contains(e.target) && (!anchor || !anchor.contains(e.target))) {
+      pan.remove();
+      document.removeEventListener('click', h);
+    }
+  }), 50);
 }
 
 function appendLcPlainWithHashtags(container, seg) {

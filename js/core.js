@@ -285,19 +285,26 @@ function positionMenu(menu,anchorRect,preferUp=false,edgeGap=12){
   if(isMobileNotif) menu.style.width=(innerWidth-24)+'px';
   document.body.append(menu);
   const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  const pad=innerWidth>=640?Math.max(edgeGap,16):12, gap=isMobileNotif?16:8;
-  const minTop=Math.max(pad,(innerWidth<768&&isIOS)?54:0), botPad=Math.max(pad,(innerWidth<768&&isIOS)?24:0);
+  const probe=document.createElement('div');
+  probe.style.cssText='position:fixed;top:0;height:var(--sat,0px);padding-bottom:var(--sab,0px);width:0;pointer-events:none;visibility:hidden';
+  document.body.append(probe);
+  const pcs=getComputedStyle(probe), satPx=parseFloat(pcs.height)||0, sabPx=parseFloat(pcs.paddingBottom)||0;
+  probe.remove();
+  const pad=innerWidth>=640?Math.max(edgeGap,16):12, gap=isMobileNotif?12:8;
+  const minTop=Math.max(pad,satPx+10,(innerWidth<768&&isIOS)?58:0);
+  const botPad=Math.max(pad,sabPx+(innerWidth<1024&&menu.classList.contains('u074-pan')?88:16),(innerWidth<768&&isIOS)?28:0);
   const r0=menu.getBoundingClientRect();
   const left=isMobileNotif?12:Math.min(Math.max(pad,anchorRect.left+anchorRect.width/2-r0.width/2),Math.max(pad,innerWidth-r0.width-pad));
   menu.style.left=left+'px';
   const r=menu.getBoundingClientRect();
-  const spaceBelow=innerHeight-botPad-(anchorRect.bottom+gap), spaceAbove=(anchorRect.top-gap)-minTop;
+  const belowTop=Math.max(minTop,anchorRect.bottom+gap);
+  const spaceBelow=innerHeight-botPad-belowTop, spaceAbove=(anchorRect.top-gap)-minTop;
   let top;
   if(preferUp){
     if(r.height<=spaceAbove||spaceAbove>=spaceBelow){ top=Math.max(minTop,anchorRect.top-gap-r.height); menu.style.maxHeight=Math.max(160,anchorRect.top-gap-minTop)+'px'; }
-    else{ top=anchorRect.bottom+gap; menu.style.maxHeight=Math.max(160,spaceBelow)+'px'; }
+    else{ top=belowTop; menu.style.maxHeight=Math.max(160,spaceBelow)+'px'; }
   }else{
-    if(r.height<=spaceBelow||spaceBelow>=spaceAbove){ top=Math.max(minTop,anchorRect.bottom+gap); menu.style.maxHeight=Math.max(160,innerHeight-botPad-top)+'px'; }
+    if(r.height<=spaceBelow||spaceBelow>=spaceAbove){ top=belowTop; menu.style.maxHeight=Math.max(160,innerHeight-botPad-top)+'px'; }
     else{ top=Math.max(minTop,anchorRect.top-gap-r.height); menu.style.maxHeight=Math.max(160,anchorRect.top-gap-minTop)+'px'; }
   }
   menu.style.top=top+'px'; menu.style.visibility='visible';
