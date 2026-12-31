@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="LOGO%20S-CHATTING.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="css/app.css?v=85">
+<link rel="stylesheet" href="css/app.css?v=86">
 <script>
 if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classList.add('auth-checking');
 (function(){
@@ -687,20 +687,20 @@ if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classLis
     <div class="bg-[#18191B] border-b border-white/10">
       <div class="max-w-5xl mx-auto">
         <div class="relative h-44 sm:h-80 bg-gradient-to-br from-slate-800 via-slate-900 to-blue-950 sm:rounded-b-2xl overflow-hidden">
-          <img id="pfCoverImg" class="hidden w-full h-full object-cover cursor-pointer" onclick="openLightbox(this.src)">
-          <label id="pfCoverEditBtn" class="hidden absolute bottom-3 right-3 bg-black/70 hover:bg-black text-white text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer flex items-center gap-1.5 backdrop-blur">
+          <img id="pfCoverImg" class="hidden w-full h-full object-cover cursor-pointer">
+          <button id="pfCoverEditBtn" type="button" onclick="openCoverActionSheet()" class="hidden absolute bottom-3 right-3 z-20 bg-black/75 hover:bg-black text-white text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer flex items-center gap-1.5 backdrop-blur border border-white/15">
             <i class="fas fa-camera"></i> <span class="hidden sm:inline">Chỉnh sửa ảnh bìa</span><span class="sm:hidden">Ảnh bìa</span>
-            <input id="pfCoverFile" type="file" accept="image/*" class="hidden">
-          </label>
+          </button>
+          <input id="pfCoverFile" type="file" accept="image/*" class="hidden">
         </div>
         <div class="px-3 sm:px-8 pb-3">
-          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 -mt-12 sm:-mt-10 mb-3 relative z-10">
-            <div class="flex flex-col sm:flex-row sm:items-end gap-3">
-              <div class="relative inline-block self-start">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 -mt-12 sm:-mt-10 mb-3 relative z-10 pointer-events-none">
+            <div class="flex flex-col sm:flex-row sm:items-end gap-3 pointer-events-none">
+              <div class="relative inline-block self-start pointer-events-auto">
                 <div id="pfAvatarWrap" class="rounded-full p-1 bg-[#18191B]"></div>
-                <button id="pfQuickAvatarBtn" onclick="openProfileModal()" class="hidden absolute bottom-1.5 right-1.5 w-8 h-8 rounded-full bg-[#3A3B3C] hover:bg-blue-600 text-white flex items-center justify-center border-2 border-[#18191B]"><i class="fas fa-camera text-xs"></i></button>
+                <button id="pfQuickAvatarBtn" type="button" onclick="openPickProfilePhotoModal('avatar')" class="hidden absolute bottom-1.5 right-1.5 w-8 h-8 rounded-full bg-[#3A3B3C] hover:bg-blue-600 text-white flex items-center justify-center border-2 border-[#18191B]"><i class="fas fa-camera text-xs"></i></button>
               </div>
-              <div class="pb-1 min-w-0">
+              <div class="pb-1 min-w-0 pointer-events-auto">
                 <div id="pfThoughtBubble" class="hidden inline-block text-xs bg-[#242526] text-gray-300 px-3 py-1 rounded-2xl mb-1 max-w-full truncate"></div>
                 <h1 id="pfName" class="text-2xl sm:text-3xl font-extrabold truncate"></h1>
                 <div class="flex items-center gap-4 text-xs sm:text-sm text-gray-400 mt-1">
@@ -709,7 +709,7 @@ if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classLis
                 </div>
               </div>
             </div>
-            <div id="pfActionBtns" class="flex flex-wrap items-center gap-2 pb-1"></div>
+            <div id="pfActionBtns" class="flex flex-wrap items-center gap-2 pb-1 pointer-events-auto"></div>
           </div>
           <hr class="border-white/10">
           <div class="flex items-center gap-1 overflow-x-auto no-scrollbar pt-1">
@@ -1593,15 +1593,15 @@ if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classLis
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-<script defer src="js/core.js?v=85"></script>
-<script defer src="js/auth.js?v=85"></script>
-<script defer src="js/swarm.js?v=85"></script>
-<script defer src="js/feed.js?v=85"></script>
-<script defer src="js/stories.js?v=85"></script>
-<script defer src="js/profile.js?v=85"></script>
-<script defer src="js/chat.js?v=85"></script>
-<script defer src="js/features.js?v=85"></script>
-<script defer src="js/addons.js?v=85"></script>
-<script defer src="js/litchat.js?v=85"></script>
+<script defer src="js/core.js?v=86"></script>
+<script defer src="js/auth.js?v=86"></script>
+<script defer src="js/swarm.js?v=86"></script>
+<script defer src="js/feed.js?v=86"></script>
+<script defer src="js/stories.js?v=86"></script>
+<script defer src="js/profile.js?v=86"></script>
+<script defer src="js/chat.js?v=86"></script>
+<script defer src="js/features.js?v=86"></script>
+<script defer src="js/addons.js?v=86"></script>
+<script defer src="js/litchat.js?v=86"></script>
 </body>
 </html>

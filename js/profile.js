@@ -54,14 +54,21 @@ function setProfileTab(tab) {
   renderProfilePage();
 }
 
-async function uploadCoverFile(f) {
-  if (!f) return;
+async function setCoverDataUrl(cover) {
+  if (!cover) return;
   try {
-    const cover = await compressImage(f, 1200, .72);
     await root.child('users/' + me.uid).update({ cover });
     await root.child('posts').push({ uid: me.uid, actionText: 'đã cập nhật ảnh bìa.', text: '', img: cover, at: TS });
     showToast('Đã cập nhật ảnh bìa', 'emerald');
     return cover;
+  } catch (err) { fail(err); }
+}
+
+async function uploadCoverFile(f) {
+  if (!f) return;
+  try {
+    const cover = await compressImage(f, 1200, .72);
+    return await setCoverDataUrl(cover);
   } catch (err) { fail(err); }
 }
 
@@ -70,6 +77,179 @@ if ($('pfCoverFile')) {
     const f = e.target.files[0]; e.target.value = '';
     if (f) await uploadCoverFile(f);
   };
+}
+
+function dataUrlToFile(dataUrl, name = 'photo.jpg') {
+  const [head, b64] = String(dataUrl || '').split(',');
+  const mime = (head.match(/:(.*?);/) || [])[1] || 'image/jpeg';
+  const bin = atob(b64 || ''), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new File([u8], name, { type: mime });
+}
+
+function buildPresetCoverDataUrl(c1, c2, c3, w = 960, h = 540) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, c1); g.addColorStop(0.55, c2); g.addColorStop(1, c3);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,.12)';
+  ctx.beginPath(); ctx.arc(w * 0.82, h * 0.24, Math.min(w, h) * 0.34, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.07)';
+  ctx.beginPath(); ctx.arc(w * 0.18, h * 0.82, Math.min(w, h) * 0.42, 0, Math.PI * 2); ctx.fill();
+  return c.toDataURL('image/jpeg', 0.86);
+}
+
+function openCoverActionSheet() {
+  if (!me) return;
+  $('coverActionSheet')?.remove();
+  const coverSrc = safeImg(users[me.uid]?.cover);
+  const ov = el('div', 'fixed inset-0 z-[112] bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4');
+  ov.id = 'coverActionSheet';
+  const sheet = el('div', 'glass-card w-full max-w-md rounded-b-none sm:rounded-2xl p-4 pb-6 space-y-1.5 shadow-2xl');
+  sheet.style.animation = 'popIn .16s var(--ux-spring)';
+  sheet.innerHTML = `<div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-2"></div>`;
+
+  if (coverSrc) {
+    const viewB = el('button', 'w-full flex items-center gap-3.5 p-3.5 rounded-xl hover:bg-white/10 text-left font-bold text-sm sm:text-base');
+    viewB.type = 'button';
+    viewB.innerHTML = '<span class="w-9 h-9 rounded-full bg-[#242526] flex items-center justify-center text-sm shrink-0"><i class="fas fa-image"></i></span><span>Xem ảnh bìa</span>';
+    viewB.onclick = () => { ov.remove(); openLightbox(coverSrc); };
+    sheet.append(viewB);
+  }
+
+  const upLbl = el('label', 'w-full flex items-center gap-3.5 p-3.5 rounded-xl hover:bg-white/10 text-left font-bold text-sm sm:text-base cursor-pointer');
+  upLbl.innerHTML = '<span class="w-9 h-9 rounded-full bg-[#242526] flex items-center justify-center text-sm shrink-0"><i class="fas fa-upload"></i></span><span>Tải ảnh lên</span>';
+  const upIn = el('input'); upIn.type = 'file'; upIn.accept = 'image/*'; upIn.className = 'hidden';
+  upIn.onchange = async () => {
+    const f = upIn.files[0]; if (!f) return;
+    ov.remove();
+    await uploadCoverFile(f);
+  };
+  upLbl.append(upIn);
+
+  const pickB = el('button', 'w-full flex items-center gap-3.5 p-3.5 rounded-xl hover:bg-white/10 text-left font-bold text-sm sm:text-base');
+  pickB.type = 'button';
+  pickB.innerHTML = '<span class="w-9 h-9 rounded-full bg-[#242526] flex items-center justify-center text-sm shrink-0"><i class="fas fa-images"></i></span><span>Chọn ảnh bìa</span>';
+  pickB.onclick = () => { ov.remove(); openPickProfilePhotoModal('cover'); };
+
+  sheet.append(upLbl, pickB);
+  ov.append(sheet);
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  document.body.append(ov);
+}
+
+function openPickProfilePhotoModal(target = 'avatar') {
+  if (!me) return;
+  $('pickProfilePhotoModal')?.remove();
+  const isAv = target === 'avatar';
+
+  const saveAvatar = async dataUrl => {
+    await root.child('users/' + me.uid).update({ avatar: dataUrl }).catch(fail);
+    await root.child('posts').push({ uid: me.uid, actionText: 'đã cập nhật ảnh đại diện.', text: '', img: dataUrl, at: TS }).catch(() => {});
+    showToast('Đã cập nhật ảnh đại diện', 'emerald');
+  };
+
+  const handleFile = f => {
+    if (!f) return;
+    ov.remove();
+    if (isAv) openAvatarCropModal(f, saveAvatar);
+    else uploadCoverFile(f);
+  };
+
+  const handleDataUrl = async src => {
+    if (!src) return;
+    if (isAv) {
+      ov.remove();
+      try { openAvatarCropModal(dataUrlToFile(src), saveAvatar); } catch (e) { fail(e); }
+    } else {
+      ov.remove();
+      await setCoverDataUrl(src);
+    }
+  };
+
+  const ov = el('div', 'fixed inset-0 z-[114] bg-[#0F1012] sm:bg-black/80 sm:backdrop-blur-sm flex items-center justify-center p-0 sm:p-4');
+  ov.id = 'pickProfilePhotoModal';
+  const card = el('div', 'glass-card w-full max-w-lg h-[100dvh] sm:h-[86vh] sm:rounded-2xl rounded-none flex flex-col overflow-hidden shadow-2xl');
+
+  const hd = el('div', 'safe-top px-4 py-3 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#18191B]');
+  const cancelB = el('button', 'text-sm font-bold text-gray-200 hover:text-white', 'Hủy'); cancelB.type = 'button';
+  cancelB.onclick = () => ov.remove();
+  const camLbl = el('label', 'w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-base cursor-pointer');
+  camLbl.title = 'Chụp ảnh hoặc chọn từ máy'; camLbl.innerHTML = '<i class="fas fa-camera"></i>';
+  const camIn = el('input'); camIn.type = 'file'; camIn.accept = 'image/*'; camIn.capture = isAv ? 'user' : 'environment'; camIn.className = 'hidden';
+  camIn.onchange = () => handleFile(camIn.files[0]);
+  camLbl.append(camIn);
+  hd.append(cancelB, el('h3', 'font-extrabold text-base sm:text-lg', 'Chọn ảnh'), camLbl);
+
+  const body = el('div', 'p-4 space-y-5 overflow-y-auto flex-1');
+
+  // Nút tải ảnh từ thiết bị
+  const upRow = el('div', 'grid grid-cols-2 gap-2.5');
+  const libLbl = el('label', 'py-3 px-3 rounded-2xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/35 text-blue-400 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer');
+  libLbl.innerHTML = '<i class="fas fa-photo-video"></i><span>Tải ảnh từ máy</span>';
+  const libIn = el('input'); libIn.type = 'file'; libIn.accept = 'image/*'; libIn.className = 'hidden';
+  libIn.onchange = () => handleFile(libIn.files[0]);
+  libLbl.append(libIn);
+
+  const capLbl = el('label', 'py-3 px-3 rounded-2xl bg-[#242526] hover:bg-white/10 border border-white/10 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer');
+  capLbl.innerHTML = '<i class="fas fa-camera"></i><span>Chụp ảnh mới</span>';
+  const capIn = el('input'); capIn.type = 'file'; capIn.accept = 'image/*'; capIn.capture = isAv ? 'user' : 'environment'; capIn.className = 'hidden';
+  capIn.onchange = () => handleFile(capIn.files[0]);
+  capLbl.append(capIn);
+  upRow.append(libLbl, capLbl);
+  body.append(upRow);
+
+  // Thư viện ảnh đã đăng trên S-Chat
+  const u = users[me.uid] || {}, seen = new Set(), myPhotos = [];
+  const pushImg = s => { const v = safeImg(s); if (v && !seen.has(v)) { seen.add(v); myPhotos.push(v); } };
+  pushImg(u.avatar); pushImg(u.cover);
+  Object.values(posts).reverse().forEach(p => { if (p && p.uid === me.uid) getPostImages(p).forEach(pushImg); });
+  Object.values(stories).reverse().forEach(s => { if (s && s.uid === me.uid) pushImg(s.img); });
+
+  const libSec = el('div', 'space-y-2.5');
+  libSec.append(el('div', 'font-extrabold text-base', 'Thư viện ảnh'));
+  if (!myPhotos.length) {
+    libSec.append(el('div', 'text-xs text-gray-400 p-4 rounded-xl bg-[#242526] text-center', 'Bạn chưa có ảnh nào trên S-Chat — hãy nhấn "Tải ảnh từ máy" ở trên.'));
+  } else {
+    const gr = el('div', 'grid grid-cols-3 gap-1.5');
+    myPhotos.slice(0, 18).forEach(src => {
+      const btn = el('button', 'aspect-square rounded-xl overflow-hidden bg-black border border-white/10 hover:opacity-85 transition');
+      btn.type = 'button';
+      const im = el('img', 'w-full h-full object-cover'); im.src = src; btn.append(im);
+      btn.onclick = () => handleDataUrl(src);
+      gr.append(btn);
+    });
+    libSec.append(gr);
+  }
+  body.append(libSec);
+
+  // Ảnh gợi ý
+  const presets = [
+    ['#0f172a', '#1d4ed8', '#38bdf8'],
+    ['#3b0764', '#9333ea', '#ec4899'],
+    ['#064e3b', '#059669', '#34d399'],
+    ['#7c2d12', '#ea580c', '#facc15'],
+    ['#4c0519', '#be123c', '#fb7185'],
+    ['#18181b', '#3f3f46', '#64748b']
+  ];
+  const sugSec = el('div', 'space-y-2.5 pb-4');
+  sugSec.append(el('div', 'font-extrabold text-base', 'Ảnh gợi ý'));
+  const sGrid = el('div', 'grid grid-cols-3 gap-1.5');
+  presets.forEach(cols => {
+    const thumb = buildPresetCoverDataUrl(cols[0], cols[1], cols[2], isAv ? 480 : 960, isAv ? 480 : 540);
+    const btn = el('button', 'aspect-square rounded-xl overflow-hidden border border-white/10 hover:scale-[0.98] transition');
+    btn.type = 'button';
+    const im = el('img', 'w-full h-full object-cover'); im.src = thumb; btn.append(im);
+    btn.onclick = () => handleDataUrl(thumb);
+    sGrid.append(btn);
+  });
+  sugSec.append(sGrid);
+  body.append(sugSec);
+
+  card.append(hd, body); ov.append(card);
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  document.body.append(ov);
 }
 
 function showProfileMoreMenu(anchor, uid, u) {
@@ -120,7 +300,14 @@ function renderProfilePage() {
   }
   pfTopHead?.classList.remove('hidden');
   const coverSrc = safeImg(u.cover), coverImg = $('pfCoverImg');
-  if (coverSrc) { coverImg.src = coverSrc; coverImg.classList.remove('hidden'); } else coverImg.classList.add('hidden');
+  if (coverSrc) {
+    coverImg.src = coverSrc;
+    coverImg.classList.remove('hidden');
+    coverImg.onclick = isMe ? openCoverActionSheet : () => openLightbox(coverSrc);
+  } else {
+    coverImg.classList.add('hidden');
+    coverImg.onclick = null;
+  }
   $('pfCoverEditBtn').classList.toggle('hidden', !isMe);
   $('pfQuickAvatarBtn').classList.toggle('hidden', !isMe);
 
