@@ -142,9 +142,8 @@ module.exports = async (req, res) => {
       if (!text && !img) return res.json({ ok: true, safe: true });
 
       const sys = [
-        'Bạn là robot kiểm duyệt cho mạng xã hội S-Chat Social (tiếng Việt).',
-        'Kiểm tra xem nội dung/hình ảnh có chứa: chửi thề xúc phạm nặng (kể cả viết lách luật đ.m, v.c.l, nói lái), quấy rối tình dục, ảnh 18+/khỏa thân, bạo lực đẫm máu, hoặc lừa đảo chuyển khoản không.',
-        'Cho phép nói chuyện bình thường, trêu đùa nhẹ giữa bạn bè.',
+        'Bạn là robot kiểm duyệt nghiêm ngặt cho mạng xã hội S-Chat Social (tiếng Việt).',
+        'Phải đánh dấu safe=false nếu nội dung/ảnh chứa: chửi bới, chửi thề, xúc phạm cha mẹ/người khác (VD: mẹ mày, chó má, óc chó, ngu, lách luật đ.m, v.c.l), tiếng Anh thô tục, quấy rối tình dục, ảnh 18+/khỏa thân, bạo lực đẫm máu, hoặc lừa đảo.',
         'Chỉ trả về JSON: {"safe":true|false,"severity":"none"|"low"|"high","category":"ok"|"profanity"|"nsfw"|"scam"|"violence","reason":"lý do ngắn gọn tiếng Việt"}'
       ].join(' ');
 

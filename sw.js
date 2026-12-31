@@ -1,4 +1,4 @@
-const CACHE_NAME = 'schat-v49';
+const CACHE_NAME = 'schat-v50';
 const SHELL_URLS = [
   '/',
   '/index.html',
@@ -48,6 +48,18 @@ self.addEventListener('fetch', e => {
 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
+    if (url.host === location.host) {
+      try {
+        const netRes = await fetch(e.request, { cache: 'no-cache' });
+        if (netRes && netRes.status === 200) cache.put(e.request, netRes.clone()).catch(() => {});
+        return netRes;
+      } catch (_) {
+        const cached = await cache.match(e.request);
+        if (cached) return cached;
+        if (e.request.mode === 'navigate') return (await cache.match('/index.html')) || new Response('', { status: 503 });
+        return new Response('', { status: 503 });
+      }
+    }
     const cached = await cache.match(e.request);
     const netFetch = fetch(e.request).then(res => {
       if (res && (res.status === 200 || res.type === 'opaque')) {
@@ -55,12 +67,9 @@ self.addEventListener('fetch', e => {
       }
       return res;
     }).catch(() => null);
-
     if (cached) return cached;
     const netRes = await netFetch;
-    if (netRes) return netRes;
-    if (e.request.mode === 'navigate') return (await cache.match('/index.html')) || new Response('', { status: 503 });
-    return new Response('', { status: 503 });
+    return netRes || new Response('', { status: 503 });
   })());
 });
 

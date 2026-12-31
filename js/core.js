@@ -767,7 +767,7 @@ async function callAiApi(payload) {
   return j;
 }
 
-const _BAD_RE = /(?:^|[\s,.;:!?'"()\[\]\-_\/])(địt|đụ|lồn|cặc|buồi|đéo|đĩ|đm|đkm|đmm|vcl|vkl|chó má|chó đẻ|súc vật|cave|fuck|bitch|shit|dick|pussy|asshole|motherfucker|lừa đảo|clip nóng|khỏa thân|18\+|xxx)(?=$|[\s,.;:!?'"()\[\]\-_\/])/i;
+const _BAD_RE = /(?:^|[\s,.;:!?'"()\[\]\-_\/])(địt|đụ|lồn|cặc|buồi|đéo|đĩ|đm|đkm|đmm|vcl|vkl|chó má|chó đẻ|đồ chó|óc chó|súc vật|mẹ mày|má mày|bố mày|cha mày|mất dạy|khốn nạn|cave|fuck|bitch|shit|dick|pussy|asshole|motherfucker|lừa đảo|clip nóng|khỏa thân|18\+|xxx)(?=$|[\s,.;:!?'"()\[\]\-_\/])/i;
 const _SUSPICIOUS_RE = /(địt|đụ|lồn|cặc|buồi|đéo|chó má|fuck|[đd][.\s_*!-]*[mmd]|[vc][.\s_*!-]*[cl]|l[ồo0]n|c[ặa]c|b[uư][oồ]i|https?:\/\/|stk|tài khoản ngân hàng|chuyển tiền|momo|thẻ cào|18\+|nude|sexy)/i;
 
 async function downscaleDataUrl(dataUrl, maxSide = 384, q = 0.55) {
