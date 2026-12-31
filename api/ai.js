@@ -19,7 +19,7 @@ function extractJson(raw) {
   try { return JSON.parse(m[0]); } catch (_) { return null; }
 }
 
-async function fetchWithTimeout(url, opts, ms = 7500) {
+async function fetchWithTimeout(url, opts, ms = 4500) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), ms);
   try {
@@ -30,8 +30,8 @@ async function fetchWithTimeout(url, opts, ms = 7500) {
 }
 
 async function callGroq(messages, { json = false, maxTokens = 450, temperature = 0.5 } = {}) {
-  const keys = shuffle(getKeys('GROQ_KEYS'));
-  if (!keys.length) throw new Error('No GROQ_KEYS');
+  const keys = shuffle(getKeys('GROQ_KEYS')).slice(0, 5);
+  if (!keys.length) throw new Error('Chua co GROQ_KEYS tren Vercel');
   const models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
   let lastErr = 'Groq failed';
 
@@ -59,12 +59,12 @@ async function callGroq(messages, { json = false, maxTokens = 450, temperature =
 
 async function callGemini(prompt, { imgDataUrl = '', system = '', json = false, maxTokens = 450 } = {}) {
   const all = getKeys('GEMINI_KEYS');
-  const keys = [
-    ...shuffle(all.filter(k => k.startsWith('AIza'))),
-    ...shuffle(all.filter(k => !k.startsWith('AIza')))
-  ];
-  if (!keys.length) throw new Error('No GEMINI_KEYS');
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const aiza = shuffle(all.filter(k => k.startsWith('AIza')));
+  const other = shuffle(all.filter(k => !k.startsWith('AIza')));
+  const keys = [...aiza, ...other].slice(0, 5);
+  if (!keys.length) throw new Error('Chua co GEMINI_KEYS tren Vercel');
+
+  const models = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
   const parts = [];
   if (system) parts.push({ text: system + '\n\n' });
   parts.push({ text: prompt || 'Hãy trả lời.' });
@@ -90,7 +90,7 @@ async function callGemini(prompt, { imgDataUrl = '', system = '', json = false, 
         const text = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
         if (r.ok && text) return text;
         lastErr = j.error?.message || `Gemini HTTP ${r.status}`;
-        if (r.status === 400 || r.status === 401 || r.status === 403 || r.status === 429) break;
+        if (r.status === 401 || r.status === 403 || r.status === 429 || (r.status === 400 && /api[_ ]?key/i.test(lastErr))) break;
       } catch (e) {
         lastErr = e.message || 'Gemini timeout';
       }
@@ -99,7 +99,35 @@ async function callGemini(prompt, { imgDataUrl = '', system = '', json = false, 
   throw new Error(lastErr);
 }
 
+async function runTextWithFallback(groqArgs, gemPrompt, gemOpts) {
+  let groqErr = '';
+  try {
+    return await callGroq(groqArgs.messages, groqArgs.opts);
+  } catch (e) {
+    groqErr = e.message;
+  }
+  try {
+    return await callGemini(gemPrompt, gemOpts);
+  } catch (e) {
+    throw new Error(`Groq: ${groqErr} | Gemini: ${e.message}`);
+  }
+}
+
 module.exports = async (req, res) => {
+  if (req.method === 'GET') {
+    const gKeys = getKeys('GEMINI_KEYS'), qKeys = getKeys('GROQ_KEYS');
+    let groqTest = 'ok', geminiTest = 'ok';
+    try { await callGroq([{ role: 'user', content: 'Say ok' }], { maxTokens: 10 }); } catch (e) { groqTest = e.message; }
+    try { await callGemini('Say ok', { maxTokens: 10 }); } catch (e) { geminiTest = e.message; }
+    return res.status(200).json({
+      groqCount: qKeys.length,
+      geminiCount: gKeys.length,
+      geminiAizaCount: gKeys.filter(k => k.startsWith('AIza')).length,
+      groqTest,
+      geminiTest
+    });
+  }
+
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
@@ -123,11 +151,11 @@ module.exports = async (req, res) => {
           imgDataUrl: img, system: sys, json: true, maxTokens: 180
         });
       } else {
-        try {
-          raw = await callGroq([{ role: 'system', content: sys }, { role: 'user', content: `Nội dung: "${text}"` }], { json: true, maxTokens: 180, temperature: 0.1 });
-        } catch (_) {
-          raw = await callGemini(`Nội dung: "${text}"`, { system: sys, json: true, maxTokens: 180 });
-        }
+        raw = await runTextWithFallback(
+          { messages: [{ role: 'system', content: sys }, { role: 'user', content: `Nội dung: "${text}"` }], opts: { json: true, maxTokens: 180, temperature: 0.1 } },
+          `Nội dung: "${text}"`,
+          { system: sys, json: true, maxTokens: 180 }
+        );
       }
       const parsed = extractJson(raw) || { safe: true, severity: 'none', category: 'ok', reason: '' };
       return res.json({ ok: true, ...parsed });
@@ -140,12 +168,11 @@ module.exports = async (req, res) => {
       const sys = String(body.system || 'Bạn là trợ lý S-Chat AI thân thiện, trả lời tiếng Việt tự nhiên, ngắn gọn (tối đa 4 câu).');
       const userText = context ? `Ngữ cảnh đoạn chat:\n${context}\n\nCâu hỏi: ${prompt}` : prompt;
 
-      let reply = '';
-      try {
-        reply = await callGroq([{ role: 'system', content: sys }, { role: 'user', content: userText }], { maxTokens: 420, temperature: 0.7 });
-      } catch (_) {
-        reply = await callGemini(userText, { system: sys, maxTokens: 420 });
-      }
+      const reply = await runTextWithFallback(
+        { messages: [{ role: 'system', content: sys }, { role: 'user', content: userText }], opts: { maxTokens: 420, temperature: 0.7 } },
+        userText,
+        { system: sys, maxTokens: 420 }
+      );
       return res.json({ ok: true, reply: reply.trim() });
     }
 
@@ -153,12 +180,11 @@ module.exports = async (req, res) => {
       const lines = Array.isArray(body.messages) ? body.messages.slice(-50).join('\n') : '';
       if (!lines) return res.status(400).json({ error: 'Không có tin nhắn để tóm tắt' });
       const sys = 'Hãy tóm tắt đoạn hội thoại sau bằng tiếng Việt thành 3-5 gạch đầu dòng ngắn gọn, nêu rõ ý chính và việc cần làm (nếu có).';
-      let summary = '';
-      try {
-        summary = await callGroq([{ role: 'system', content: sys }, { role: 'user', content: lines }], { maxTokens: 380, temperature: 0.3 });
-      } catch (_) {
-        summary = await callGemini(lines, { system: sys, maxTokens: 380 });
-      }
+      const summary = await runTextWithFallback(
+        { messages: [{ role: 'system', content: sys }, { role: 'user', content: lines }], opts: { maxTokens: 380, temperature: 0.3 } },
+        lines,
+        { system: sys, maxTokens: 380 }
+      );
       return res.json({ ok: true, summary: summary.trim() });
     }
 
@@ -167,12 +193,11 @@ module.exports = async (req, res) => {
       const msgs = Array.isArray(body.recentMessages) ? body.recentMessages.join('\n') : '';
       const sys = 'Bạn là trợ lý kiểm duyệt cho Admin S-Chat. Đọc lý do báo cáo và bằng chứng, đánh giá ngắn gọn: 1) Mức độ (Thấp/Trung bình/Nghiêm trọng), 2) Hành vi, 3) Đề xuất (Bỏ qua / Cảnh cáo / Khóa tài khoản).';
       const content = `Lý do: ${cat}\n\nTin nhắn:\n${msgs || '(Không có)'}`;
-      let analysis = '';
-      try {
-        analysis = await callGroq([{ role: 'system', content: sys }, { role: 'user', content }], { maxTokens: 320, temperature: 0.2 });
-      } catch (_) {
-        analysis = await callGemini(content, { system: sys, maxTokens: 320 });
-      }
+      const analysis = await runTextWithFallback(
+        { messages: [{ role: 'system', content: sys }, { role: 'user', content }], opts: { maxTokens: 320, temperature: 0.2 } },
+        content,
+        { system: sys, maxTokens: 320 }
+      );
       return res.json({ ok: true, analysis: analysis.trim() });
     }
 
@@ -184,12 +209,11 @@ module.exports = async (req, res) => {
         : kind === 'dare'
           ? 'Tạo 1 thử thách THÁCH (Dare) vui vẻ, lành mạnh trong phòng voice/chat. Chỉ trả về đúng 1 câu.'
           : 'Viết 1 caption đăng mạng xã hội tiếng Việt thật tự nhiên, bắt trend, kèm 2-3 emoji. Chỉ trả về nội dung caption.';
-      let text = '';
-      try {
-        text = await callGroq([{ role: 'system', content: sys }, { role: 'user', content: hint || 'Tạo ngay' }], { maxTokens: 160, temperature: 0.9 });
-      } catch (_) {
-        text = await callGemini(hint || 'Tạo ngay', { system: sys, maxTokens: 160 });
-      }
+      const text = await runTextWithFallback(
+        { messages: [{ role: 'system', content: sys }, { role: 'user', content: hint || 'Tạo ngay' }], opts: { maxTokens: 160, temperature: 0.9 } },
+        hint || 'Tạo ngay',
+        { system: sys, maxTokens: 160 }
+      );
       return res.json({ ok: true, text: text.trim().replace(/^"|"$/g, '') });
     }
 
