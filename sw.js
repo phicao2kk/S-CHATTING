@@ -1,4 +1,4 @@
-const CACHE_NAME = 'schat-v44';
+const CACHE_NAME = 'schat-v45';
 const SHELL_URLS = [
   '/',
   '/index.html',
@@ -46,20 +46,22 @@ self.addEventListener('fetch', e => {
   const canCache = CACHEABLE_HOSTS.includes(url.host);
   if (!canCache) return;
 
-  e.respondWith(
-    fetch(e.request).then(res => {
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(e.request);
+    const netFetch = fetch(e.request).then(res => {
       if (res && (res.status === 200 || res.type === 'opaque')) {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then(c => c.put(e.request, clone)).catch(() => {});
+        cache.put(e.request, res.clone()).catch(() => {});
       }
       return res;
-    }).catch(async () => {
-      const hit = await caches.match(e.request, { ignoreSearch: true });
-      if (hit) return hit;
-      if (e.request.mode === 'navigate') return caches.match('/index.html');
-      return new Response('', { status: 503 });
-    })
-  );
+    }).catch(() => null);
+
+    if (cached) return cached;
+    const netRes = await netFetch;
+    if (netRes) return netRes;
+    if (e.request.mode === 'navigate') return (await cache.match('/index.html')) || new Response('', { status: 503 });
+    return new Response('', { status: 503 });
+  })());
 });
 
 self.addEventListener('notificationclick', e => {

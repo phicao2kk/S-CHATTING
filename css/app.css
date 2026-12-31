@@ -25,6 +25,9 @@
 }
 html{-webkit-text-size-adjust:100%;overscroll-behavior:none}
 html.auth-checking #authScreen{display:none!important}
+#bootSplash{display:none;position:fixed;inset:0;z-index:99995;background:var(--ux-page);flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:13px;font-weight:700;color:var(--ux-ink-2)}
+#bootSplash img{width:68px;height:68px;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.4);animation:authPulseGlow 1.8s ease-in-out infinite}
+html.auth-checking #bootSplash{display:flex}
 :where(html,body,*){touch-action:pan-x pan-y}
 html,body{max-width:100%;overflow-x:clip}
 body{margin:0;background:var(--ux-page);color:var(--ux-ink);font-family:Inter,system-ui,-apple-system,sans-serif;transition:background .25s,color .25s}

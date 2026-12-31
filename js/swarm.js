@@ -513,7 +513,6 @@
     if (skip) skip.addEventListener('click', function () { Snd.closePop(); finish(true); });
     current = { mode: mode, skip: function (instant) { finish(!instant); } };
 
-    document.body.insertBefore(root, document.body.firstChild);
     failsafe = setTimeout(function () { finish(false); }, MAX_WAIT + S(35000));
 
     function scrollToY(y, dur, cb) {
@@ -531,6 +530,7 @@
 
     waitReady(mode, function () {
       if (ended || getActiveTargetMode() !== mode) { remove(); return; }
+      document.body.insertBefore(root, document.body.firstChild);
       blurActiveInput();
       if (!isFixedModal) jump(0);
 
