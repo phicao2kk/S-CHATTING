@@ -2204,11 +2204,11 @@ function openLcNotifModal(anchor) {
   if (existing) return;
   if (typeof closeAccountMenu === 'function') closeAccountMenu();
 
-  const pan = el('div', 'u074-pan lc-notif-pan');
-  const head = el('div', 'p-3.5 pb-2 space-y-2.5 border-b border-white/10 shrink-0');
+  const pan = el('div', 'u074-pan lc-notif-pan !border-violet-500/35');
+  const head = el('div', 'p-3.5 pb-2 space-y-2.5 border-b border-violet-500/20 shrink-0');
   const topRow = el('div', 'flex items-center justify-between gap-2');
-  topRow.append(el('h3', 'font-extrabold text-lg', 'Thông báo ẩn danh'));
-  const markAll = el('button', 'text-xs font-semibold text-blue-400 hover:underline shrink-0', 'Đánh dấu đã đọc');
+  topRow.append(el('h3', 'font-extrabold text-lg text-violet-300', 'Thông báo ẩn danh'));
+  const markAll = el('button', 'text-xs font-semibold text-violet-400 hover:underline shrink-0', 'Đánh dấu đã đọc');
   markAll.type = 'button';
   topRow.append(markAll);
 
@@ -2216,8 +2216,8 @@ function openLcNotifModal(anchor) {
   const tAll = el('button', 'px-3 py-1 rounded-full text-xs font-bold', 'Tất cả'); tAll.type = 'button';
   const tUn = el('button', 'px-3 py-1 rounded-full text-xs font-bold', 'Chưa đọc'); tUn.type = 'button';
   const syncTabs = () => {
-    tAll.className = `px-3 py-1 rounded-full text-xs font-bold ${_lcNotifTab === 'all' ? 'bg-blue-600/25 text-blue-300' : 'text-gray-400 hover:bg-white/5'}`;
-    tUn.className = `px-3 py-1 rounded-full text-xs font-bold ${_lcNotifTab === 'unread' ? 'bg-blue-600/25 text-blue-300' : 'text-gray-400 hover:bg-white/5'}`;
+    tAll.className = `px-3 py-1 rounded-full text-xs font-bold ${_lcNotifTab === 'all' ? 'bg-violet-600/30 text-violet-300' : 'text-gray-400 hover:bg-white/5'}`;
+    tUn.className = `px-3 py-1 rounded-full text-xs font-bold ${_lcNotifTab === 'unread' ? 'bg-violet-600/30 text-violet-300' : 'text-gray-400 hover:bg-white/5'}`;
   };
   tabs.append(tAll, tUn);
   head.append(topRow, tabs);
@@ -2234,18 +2234,18 @@ function openLcNotifModal(anchor) {
     }
     items.forEach(n => {
       const unread = !lcNotifRead[n.id];
-      const row = el('div', `flex items-start gap-3 p-2.5 rounded-xl hover:bg-white/5 cursor-pointer transition ${unread ? '' : 'opacity-75'}`);
+      const row = el('div', `flex items-start gap-3 p-2.5 rounded-xl hover:bg-violet-500/10 cursor-pointer transition ${unread ? 'bg-violet-500/10' : 'opacity-75'}`);
       const avW = el('div', 'relative shrink-0');
       avW.append(makeLcAvatar(n.fromUid, 'w-11 h-11 text-lg', false, true));
-      if (n.emoji) avW.append(el('span', 'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#18191B] border border-white/15 text-[11px] flex items-center justify-center shadow', n.emoji));
+      if (n.emoji) avW.append(el('span', 'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#18191B] border border-violet-400/30 text-[11px] flex items-center justify-center shadow', n.emoji));
 
       const txt = el('div', 'flex-1 min-w-0 text-xs leading-snug');
       const line = el('div', 'break-words');
-      line.append(el('b', 'font-bold text-gray-100', getLcProfile(n.fromUid).anonAlias), ' ', el('span', 'text-gray-300', n.text || ''));
-      txt.append(line, el('div', `text-[11px] mt-1 ${unread ? 'text-blue-400 font-semibold' : 'text-gray-500'}`, fmtTime(n.at)));
+      line.append(el('b', 'font-bold text-violet-200', getLcProfile(n.fromUid).anonAlias), ' ', el('span', 'text-gray-300', n.text || ''));
+      txt.append(line, el('div', `text-[11px] mt-1 ${unread ? 'text-violet-400 font-semibold' : 'text-gray-500'}`, fmtTime(n.at)));
 
       row.append(avW, txt);
-      if (unread) row.append(el('span', 'w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0 self-center'));
+      if (unread) row.append(el('span', 'w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0 self-center'));
       row.onclick = () => {
         lcNotifRead[n.id] = 1; localStorage.setItem('lcNotifRead', JSON.stringify(lcNotifRead));
         pan.remove();
