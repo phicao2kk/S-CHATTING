@@ -48,7 +48,7 @@ async function callGroq(messages, { json = false, maxTokens = 450, temperature =
         const j = await r.json().catch(() => ({}));
         if (r.ok && j.choices?.[0]?.message?.content) return j.choices[0].message.content;
         lastErr = j.error?.message || `Groq HTTP ${r.status}`;
-        if (r.status === 401 || r.status === 403 || r.status === 429) break;
+        if (r.status === 401 || r.status === 403 || r.status === 429 || (r.status === 400 && /restricted|organization|invalid/i.test(lastErr))) break;
       } catch (e) {
         lastErr = e.message || 'Groq timeout';
       }
@@ -100,16 +100,16 @@ async function callGemini(prompt, { imgDataUrl = '', system = '', json = false, 
 }
 
 async function runTextWithFallback(groqArgs, gemPrompt, gemOpts) {
-  let groqErr = '';
-  try {
-    return await callGroq(groqArgs.messages, groqArgs.opts);
-  } catch (e) {
-    groqErr = e.message;
-  }
+  let gemErr = '';
   try {
     return await callGemini(gemPrompt, gemOpts);
   } catch (e) {
-    throw new Error(`Groq: ${groqErr} | Gemini: ${e.message}`);
+    gemErr = e.message;
+  }
+  try {
+    return await callGroq(groqArgs.messages, groqArgs.opts);
+  } catch (e) {
+    throw new Error(`Gemini: ${gemErr} | Groq: ${e.message}`);
   }
 }
 
