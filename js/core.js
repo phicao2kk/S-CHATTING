@@ -767,8 +767,8 @@ async function callAiApi(payload) {
   return j;
 }
 
-const _BAD_RE = /\b(địt|đụ|lồn|cặc|buồi|đm|đ.m|đ!t|vcl|v.c.l|vkl|vl|đéo|chó đẻ|súc vật|đĩ|cave|lừa đảo|chuyển khoản|hack nick|clip nóng|khỏa thân|18\+|sex|xxx)\b/i;
-const _SUSPICIOUS_RE = /([đd][.\s_*!-]*[mmd]|[vc][.\s_*!-]*[cl]|l[ồo0][n]|c[ặa][c]|b[uư][oồ]i|https?:\/\/|stk|tài khoản ngân hàng|chuyển tiền|momo|thẻ cào|18\+|nude|sexy)/i;
+const _BAD_RE = /(?:^|[\s,.;:!?'"()\[\]\-_\/])(địt|đụ|lồn|cặc|buồi|đéo|đĩ|đm|đkm|đmm|vcl|vkl|chó má|chó đẻ|súc vật|cave|fuck|bitch|shit|dick|pussy|asshole|motherfucker|lừa đảo|clip nóng|khỏa thân|18\+|xxx)(?=$|[\s,.;:!?'"()\[\]\-_\/])/i;
+const _SUSPICIOUS_RE = /(địt|đụ|lồn|cặc|buồi|đéo|chó má|fuck|[đd][.\s_*!-]*[mmd]|[vc][.\s_*!-]*[cl]|l[ồo0]n|c[ặa]c|b[uư][oồ]i|https?:\/\/|stk|tài khoản ngân hàng|chuyển tiền|momo|thẻ cào|18\+|nude|sexy)/i;
 
 async function downscaleDataUrl(dataUrl, maxSide = 384, q = 0.55) {
   if (!safeImg(dataUrl)) return '';
@@ -789,11 +789,12 @@ async function moderateContent({ text = '', img = '', source = 'Nội dung', alw
   const hasImg = !!safeImg(img);
   if (!clean && !hasImg) return { safe: true };
 
-  // Lớp 1: Nếu không có ảnh và chữ hoàn toàn sạch -> cho qua ngay (0 tốn API)
+  // Lớp 1: Chặn ngay từ tục rõ ràng (0ms, không cần đợi AI)
   const hitBad = _BAD_RE.test(clean), hitSus = _SUSPICIOUS_RE.test(clean);
-  if (!hasImg && !alwaysCheckText && !hitBad && !hitSus) return { safe: true, skipped: true };
+  if (hitBad) return { safe: false, reason: 'Nội dung chứa từ ngữ thô tục hoặc vi phạm quy định S-Chat.' };
+  if (!hasImg && !alwaysCheckText && !hitSus) return { safe: true, skipped: true };
 
-  // Lớp 2: Gọi AI kiểm duyệt
+  // Lớp 2: Gọi AI kiểm duyệt ngữ cảnh / ảnh 18+
   try {
     const smallImg = hasImg ? await downscaleDataUrl(img, 384, 0.55) : '';
     const res = await callAiApi({ action: 'moderate', text: clean, img: smallImg });

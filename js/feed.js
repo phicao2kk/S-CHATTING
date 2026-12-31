@@ -145,7 +145,8 @@ $('createPostForm').onsubmit=async e=>{
     if(viewMode==='profile'&&viewingProfileUid&&viewingProfileUid!==me.uid) post.wallUid=viewingProfileUid;
     if(files.length===1) post.img=await compressImage(files[0],900,.7);
     else if(files.length>1) post.imgs=await Promise.all(files.map(f=>compressImage(f,800,.68)));
-    const mod=await moderateContent({text,img:post.img||(post.imgs&&post.imgs[0])||'',source:'Bài viết Bảng tin'});
+    const mod=await moderateContent({text,img:post.img||(post.imgs&&post.imgs[0])||'',source:'Bài viết Bảng tin',alwaysCheckText:true
+});
     if(!mod.safe){ showToast('🚫 '+mod.reason,'red'); $('postBtn').disabled=false; return; }
     await root.child('posts').push(post);
     $('postInput').value=''; cpBg=''; clearPostPhoto(); clearFeeling(); clearPostTags(); clearCheckin(); clearMilestone();

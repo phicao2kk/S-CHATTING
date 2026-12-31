@@ -3074,7 +3074,7 @@ function openLcCreatePostModal(editSrc = null, autoAction = null, defaultLoc = '
     const t = txtEl.value.trim(), cleanPoll = pickedPoll.map(x => x.trim()).filter(Boolean);
     if (!t && !pickedImg && !pickedAudio && !pickedMusic && cleanPoll.length < 2) return showToast('Hãy viết nội dung hoặc thêm ảnh / nhạc / ghi âm!', 'amber');
     $('lcpSend').disabled = true;
-    const mod = await moderateContent({ text: t, img: pickedImg || '', source: 'Bảng tin ẩn danh LitChat' });
+    const mod = await moderateContent({ text: t, img: pickedImg || '', source: 'Bảng tin ẩn danh LitChat', alwaysCheckText: true });
     if (!mod.safe) { $('lcpSend').disabled = false; return showToast('🚫 ' + mod.reason, 'red'); }
     await root.child('litchat/posts').push({
       uid: me.uid, text: t, img: pickedImg || null, audio: pickedAudio || null, dur: pickedDur || null,

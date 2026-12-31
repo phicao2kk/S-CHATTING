@@ -1,4 +1,4 @@
-const CACHE_NAME = 'schat-v48';
+const CACHE_NAME = 'schat-v49';
 const SHELL_URLS = [
   '/',
   '/index.html',

@@ -87,6 +87,9 @@ async function callGemini(prompt, { imgDataUrl = '', system = '', json = false, 
           body: JSON.stringify({ contents: [{ parts }], generationConfig: genCfg })
         });
         const j = await r.json().catch(() => ({}));
+        if (json && (j.promptFeedback?.blockReason || j.candidates?.[0]?.finishReason === 'SAFETY')) {
+          return JSON.stringify({ safe: false, severity: 'high', category: 'nsfw', reason: 'Nội dung vi phạm bộ lọc an toàn S-Chat.' });
+        }
         const text = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
         if (r.ok && text) return text;
         lastErr = j.error?.message || `Gemini HTTP ${r.status}`;
