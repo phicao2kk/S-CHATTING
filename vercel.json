@@ -1,0 +1,27 @@
+{
+  "functions": {
+    "api/joinchat.js": {
+      "includeFiles": "index.html"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/__/auth/(.*)",
+      "destination": "https://fir-s-schatting.firebaseapp.com/__/auth/$1"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "joinchat"
+        }
+      ],
+      "destination": "/api/joinchat"
+    },
+    {
+      "source": "/((?!api/|css/|js/|manifest\\.webmanifest|sw\\.js|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp|json|webmanifest)).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

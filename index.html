@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1877F2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="S-Chat">
+<title>S-Chat Social</title>
+<script>if(location.protocol!=='file:')document.write('<base href="/">');</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="LOGO%20S-CHATTING.png">
+<link rel="apple-touch-icon" href="LOGO%20S-CHATTING.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="css/app.css?v=78">
+<script>
+if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classList.add('auth-checking');
+(function(){
+  var r=document.documentElement,ua=navigator.userAgent||'';
+  var isIPad=/iPad/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  var isIPhone=/iPhone|iPod/.test(ua);
+  var isIOS=isIPad||isIPhone;
+  var isAndroid=/Android/i.test(ua);
+  function probeSat(){
+    if(!document.body)return;
+    var isPwa=window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+    r.classList.toggle('is-pwa',!!isPwa);
+    r.classList.toggle('is-ios',isIOS);
+    r.classList.toggle('is-ipad',isIPad);
+    r.classList.toggle('is-android',isAndroid);
+    r.classList.toggle('is-mobile-vw',window.innerWidth<768);
+    if(isPwa&&isIOS){
+      var d=document.createElement('div');
+      d.style.cssText='position:fixed;top:0;height:env(safe-area-inset-top,0px);width:0;pointer-events:none;visibility:hidden';
+      document.body.appendChild(d);
+      var h=parseFloat(getComputedStyle(d).height)||0;
+      d.remove();
+      if(h===0){
+        var fb=20;
+        if(isIPad)fb=24;
+        else{
+          var mn=Math.min(screen.width,screen.height),mx=Math.max(screen.width,screen.height);
+          var isDI=(mn===393&&mx===852)||(mn===430&&mx===932)||(mn===402&&mx===874)||(mn===440&&mx===956);
+          fb=isDI?59:(mx>=812?47:20);
+        }
+        r.style.setProperty('--sat-fallback',fb+'px');
+      }else{r.style.removeProperty('--sat-fallback');}
+    }else{r.style.removeProperty('--sat-fallback');}
+  }
+  function syncEnv(){ requestAnimationFrame(probeSat); }
+  function syncKb(){
+    if(!window.visualViewport)return;
+    r.classList.toggle('kb-open',window.innerWidth<1024&&window.visualViewport.height<window.innerHeight*0.78);
+  }
+  r.classList.toggle('is-ios',isIOS);
+  r.classList.toggle('is-ipad',isIPad);
+  r.classList.toggle('is-android',isAndroid);
+  document.addEventListener('DOMContentLoaded',syncEnv);
+  window.addEventListener('load',syncEnv,{passive:true});
+  window.addEventListener('resize',syncEnv,{passive:true});
+  window.addEventListener('orientationchange',syncEnv,{passive:true});
+  if(window.visualViewport)window.visualViewport.addEventListener('resize',syncKb,{passive:true});
+})();
+</script>
+</head>
+<body class="min-h-screen">
+
+<!-- AUTH -->
+<div id="authScreen" class="auth-wrap">
+  <div id="u226Layer" aria-hidden="true">
+    <div class="u226-gd"></div>
+    <div class="u226-gl"></div>
+    <canvas id="u226Canvas"></canvas>
+  </div>
+  <button class="auth-theme-btn fixed top-3 right-3 z-30 w-9 h-9 rounded-full bg-white/15 border border-white/20 flex items-center justify-center text-white" onclick="toggleTheme()"><i id="authThemeIcon" class="fas fa-moon text-sm"></i></button>
+  <section class="auth-hero">
+    <div class="text-2xl sm:text-4xl font-black text-center text-white tracking-tight">S-CHAT SOCIAL</div>
+    <p class="text-white/85 text-center mt-1.5 max-w-sm text-xs sm:text-sm">Kết nối bạn bè, quét Rada quanh bạn & nhắn tin thời gian thực.</p>
+    <div id="authInviteCard" class="hidden mt-4 w-full max-w-sm rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 p-4 text-left text-white shadow-2xl space-y-2.5"></div>
+    <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+      <button type="button" onclick="$('qrModal').classList.remove('hidden')" class="lg:hidden text-xs px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/25 flex items-center gap-1.5">
+        <i class="fas fa-qrcode"></i> Mã QR
+      </button>
+      <button type="button" onclick="triggerPwaInstall()" class="pwa-trigger-btn text-xs px-3.5 py-1.5 rounded-full bg-white text-blue-700 font-bold shadow flex items-center gap-1.5">
+        <i class="fas fa-download"></i> <span class="pwa-trigger-lbl">Cài đặt App</span>
+      </button>
+    </div>
+    <div id="qrBoxWrap" class="hidden lg:flex mt-5 bg-white rounded-2xl p-3.5 shadow-2xl flex-col items-center gap-1.5">
+      <img id="authQrImg" class="w-32 h-32" alt="QR">
+      <div class="font-mono font-extrabold tracking-widest text-gray-900 text-xs">S-CHAT-QR</div>
+      <div class="text-[11px] text-gray-500">Quét mã QR để mở trên điện thoại</div>
+    </div>
+  </section>
+
+  <!-- MOBILE QR MODAL -->
+  <div id="qrModal" class="hidden fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeModal('qrModal')">
+    <div class="bg-white text-gray-900 rounded-2xl p-5 w-full max-w-xs flex flex-col items-center gap-2.5 shadow-2xl relative">
+      <button type="button" onclick="closeModal('qrModal')" class="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center text-sm">✕</button>
+      <img id="mobileQrImg" class="w-44 h-44 mt-2" alt="QR">
+      <div class="font-mono font-extrabold tracking-widest text-sm">S-CHAT-QR</div>
+      <div class="text-xs text-gray-500 text-center">Quét mã QR để mở S-Chat Social trên thiết bị khác</div>
+    </div>
+  </div>
+
+  <section class="auth-panel">
+    <div class="w-full max-w-md space-y-4">
+      <div class="text-center">
+        <img src="LOGO%20S-CHATTING.png" alt="S-Chat Logo" class="w-14 h-14 mx-auto rounded-xl object-cover shadow-lg border border-white/15">
+        <h1 id="authTitle" class="text-lg sm:text-xl font-extrabold mt-2.5">Đăng nhập S-Chat Social</h1>
+        <p id="authSubtitle" class="text-xs text-gray-400 mt-0.5">Chào mừng bạn quay lại!</p>
+      </div>
+
+      <div id="authPanelInviteNote" class="hidden text-center text-xs font-semibold px-3 py-2 rounded-xl bg-blue-600/20 border border-blue-500/35 text-blue-300"></div>
+
+      <div class="u039-tabs">
+        <div class="u039-pill" id="authPill"></div>
+        <button type="button" id="tabLogin" class="u039-tab" aria-selected="true" onclick="switchAuthTab('login',this)">Đăng nhập</button>
+        <button type="button" id="tabRegister" class="u039-tab" aria-selected="false" onclick="switchAuthTab('register',this)">Tạo tài khoản</button>
+        <button type="button" id="tabMagic" class="u039-tab" aria-selected="false" onclick="switchAuthTab('magic',this)">Mã Email</button>
+      </div>
+
+      <form id="authForm" class="space-y-3" novalidate>
+        <div class="u403-f" id="fieldEmail"><input id="authEmail" class="u403-in" type="email" autocomplete="username" required><label>Email</label></div>
+        <div class="u403-f" id="fieldPass">
+          <input id="authPass" class="u403-in pr-12" type="password" autocomplete="current-password" required><label>Mật khẩu</label>
+          <button type="button" id="passEyeBtn" class="u403-eye" aria-label="Hiện mật khẩu" aria-pressed="false" onclick="togglePassVisibility()"><svg viewBox="0 0 20 20"><g class="lid"><path d="M2 10s3-5.2 8-5.2S18 10 18 10s-3 5.2-8 5.2S2 10 2 10z"/><circle cx="10" cy="10" r="2.4"/></g><g class="lash"><path d="M3 10.4c2 2.4 4.4 3.4 7 3.4s5-1 7-3.4M6 13l-1 1.6M10 14v1.8M14 13l1 1.6"/></g></svg></button>
+        </div>
+        <p id="authErrMsg" class="u403-msg" aria-live="polite"></p>
+        <div class="flex items-center justify-between text-xs" id="rowForgot">
+          <span class="text-gray-400">Tự động lưu phiên</span>
+          <button type="button" class="text-blue-400 font-semibold hover:underline" onclick="openForgotModal()">Quên mật khẩu?</button>
+        </div>
+        <button id="authSubmit" type="submit" class="u403-go btn-pulse"><span id="authSubmitText">Đăng nhập</span><i></i><svg viewBox="0 0 22 22"><path d="M5.5 11.5l4 4L17 7.5"/></svg></button>
+        <button type="button" onclick="switchAuthTab('register',$('tabRegister'))" class="w-full py-2.5 rounded-xl font-bold bg-[#42b72a] hover:bg-[#36a420] text-white text-sm transition">Tạo tài khoản mới</button>
+      </form>
+
+      <div id="magicForm" class="hidden u405-box space-y-3 text-center">
+        <span id="magicPlane" class="u405-plane" aria-hidden="true"><svg viewBox="0 0 30 30"><path class="p1" d="M3 14.2 27 4l-7.6 21.6-5.4-6.2z"/><path class="p2" d="M14 19.4 27 4 11.2 17.6l1.6 6.4z"/></svg></span>
+        <form id="magicStepSend" class="space-y-3" novalidate>
+          <p class="text-xs text-gray-400">Nhập Gmail để nhận <b>mã 6 số</b> đăng nhập ngay (không cần mật khẩu).</p>
+          <div class="u403-f text-left" id="magicField"><input id="magicEmail" class="u403-in" type="email" required><label>Email nhận mã 6 số</label></div>
+          <button id="magicSendBtn" type="submit" class="w-full py-3 rounded-xl font-bold bg-[#1877f2] hover:bg-[#166fe5] text-white text-sm">Gửi mã 6 số</button>
+        </form>
+        <div id="magicStepOtp" class="hidden space-y-2.5">
+          <svg class="u405-env" viewBox="0 0 72 60"><rect class="bk" x="6" y="16" width="60" height="40" rx="6"/><g class="letter"><rect class="lt" x="14" y="6" width="44" height="34" rx="4"/><path class="ln" d="M21 15h22M21 21h30M21 27h18"/></g><path class="fr" d="M6 22v28a6 6 0 0 0 6 6h48a6 6 0 0 0 6-6V22L38.6 40.6a4.5 4.5 0 0 1-5.2 0z"/><path class="fl" d="M8 17.5c-1.2-.9-.6-1.5.9-1.5h54.2c1.5 0 2.1.6.9 1.5L38.4 37a4 4 0 0 1-4.8 0z"/></svg>
+          <div class="text-sm font-bold">Kiểm tra Gmail của bạn</div>
+          <div class="text-xs text-gray-400">Đã gửi mã 6 số tới <b id="magicEnvTo" class="text-gray-200"></b> <button type="button" id="magicChgBtn" class="text-blue-400 font-semibold ml-1">Đổi</button></div>
+          <div id="magicOtpWrap"></div>
+          <p id="magicOtpErr" class="text-xs text-rose-400 font-semibold hidden"></p>
+          <button type="button" id="magicResendBtn" class="u405-re" disabled><span class="u405-ring"><svg viewBox="0 0 26 26"><circle class="tr" cx="13" cy="13" r="10"/><circle class="pr" cx="13" cy="13" r="10"/></svg><em>20</em><i></i></span><span class="u405-rl">Gửi lại mã</span></button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 text-xs text-gray-400"><span class="flex-1 h-px bg-white/10"></span>hoặc<span class="flex-1 h-px bg-white/10"></span></div>
+      <button type="button" id="googleBtn" onclick="loginWithGoogle()" class="u401-b">
+        <span class="u401-ic" aria-hidden="true">
+          <svg class="u401-g" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          <svg class="u401-arc" viewBox="0 0 20 20"><g><circle cx="10" cy="10" r="8" stroke="#EA4335" stroke-dashoffset="0"/><circle cx="10" cy="10" r="8" stroke="#4285F4" stroke-dashoffset="-12.57"/><circle cx="10" cy="10" r="8" stroke="#34A853" stroke-dashoffset="-25.13"/><circle cx="10" cy="10" r="8" stroke="#FBBC05" stroke-dashoffset="-37.7"/></g></svg>
+          <svg class="u401-ck" viewBox="0 0 20 20"><path d="M4.8 10.4l3.4 3.4 7-7.4"/></svg>
+        </span>
+        <span class="u401-lb"><span class="s0">Tiếp tục với Google</span><span class="s1">Đang kết nối…</span><span class="s2">Đã đăng nhập</span></span>
+      </button>
+    </div>
+  </section>
+
+  <!-- DESKTOP REGISTRATION MODAL -->
+  <div id="regDesktopModal" class="hidden fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeRegFlow()">
+    <form id="regDesktopForm" class="glass-card w-full max-w-[432px] max-h-[92dvh] overflow-y-auto shadow-2xl" style="animation:popIn .18s var(--ux-spring)" novalidate>
+      <div class="px-4 py-3 border-b border-white/10 flex items-start justify-between">
+        <div>
+          <h2 class="text-2xl font-extrabold leading-tight">Đăng ký</h2>
+          <p class="text-xs text-gray-400 mt-0.5">Nhanh chóng và dễ dàng.</p>
+        </div>
+        <button type="button" onclick="closeRegFlow()" class="w-8 h-8 rounded-full hover:bg-white/10 text-gray-400 flex items-center justify-center text-lg">✕</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <input id="regLastName" type="text" maxlength="20" placeholder="Họ" class="reg-input" required>
+          <input id="regFirstName" type="text" maxlength="20" placeholder="Tên" class="reg-input" required>
+        </div>
+        <input id="regEmail" type="email" autocomplete="email" placeholder="Email của bạn" class="reg-input" required>
+        <div class="u404-box" id="regStrengthBox" data-lv="0">
+          <div class="relative">
+            <input id="regPass" type="password" autocomplete="new-password" placeholder="Mật khẩu mới (tối thiểu 8 ký tự)" class="reg-input pr-10" required>
+            <button type="button" onclick="toggleRegPass('regPass',this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs px-1"><i class="fas fa-eye"></i></button>
+          </div>
+          <div class="u404-st"><div class="u404-bars" id="regPassBars"><i></i><i></i><i></i><i></i></div><em id="regPassLvl"></em></div>
+          <ul class="u404-rules" id="regPassRules">
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>8+ ký tự</span></li>
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>Có ít nhất 1 chữ số</span></li>
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>Có ký tự đặc biệt (@, #, !...)</span></li>
+          </ul>
+        </div>
+        <input id="regConfirm" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu" class="reg-input" required>
+
+        <div class="space-y-1">
+          <div class="text-xs text-gray-400 flex items-center gap-1">Ngày sinh <i class="fas fa-question-circle text-[11px]" title="Yêu cầu từ 13 tuổi trở lên"></i></div>
+          <div class="grid grid-cols-3 gap-2">
+            <select id="regDay" class="reg-select"></select>
+            <select id="regMonth" class="reg-select"></select>
+            <select id="regYear" class="reg-select"></select>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <div class="text-xs text-gray-400 flex items-center gap-1">Giới tính <i class="fas fa-question-circle text-[11px]" title="Bạn có thể thay đổi sau trên trang cá nhân"></i></div>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="reg-radio"><span>Nữ</span><input type="radio" name="regGender" value="Nữ"></label>
+            <label class="reg-radio"><span>Nam</span><input type="radio" name="regGender" value="Nam"></label>
+            <label class="reg-radio"><span>Tùy chỉnh</span><input type="radio" name="regGender" value="Tùy chỉnh"></label>
+          </div>
+          <input id="regCustomGender" type="text" maxlength="25" placeholder="Nhập giới tính tùy chỉnh (không bắt buộc)" class="hidden reg-input mt-2">
+        </div>
+
+        <p class="text-[11px] text-gray-400 leading-snug">Bằng cách nhấp vào Đăng ký, bạn đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư của S-Chat Social.</p>
+        <div class="pt-1 flex flex-col items-center gap-2">
+          <button id="regDesktopSubmit" type="submit" class="w-48 py-2.5 rounded-lg bg-[#00a400] hover:bg-[#008f00] text-white font-extrabold text-base shadow transition">Đăng ký</button>
+          <button type="button" onclick="closeRegFlow()" class="text-xs font-semibold text-blue-400 hover:underline">Bạn đã có tài khoản?</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- MOBILE STEP-BY-STEP REGISTRATION WIZARD -->
+  <div id="regMobileWizard" class="hidden fixed inset-0 z-[100] bg-[var(--ux-page)] flex flex-col overflow-y-auto safe-bot">
+    <div class="safe-top px-3 py-3 border-b border-white/10 flex items-center gap-3 sticky top-0 bg-[var(--ux-surface)] z-10">
+      <button type="button" onclick="mobRegBack()" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-base"><i class="fas fa-arrow-left"></i></button>
+      <span id="mobRegHeader" class="font-bold text-base">Tạo tài khoản</span>
+    </div>
+
+    <div class="flex-1 flex flex-col justify-between p-5 max-w-md w-full mx-auto">
+      <div data-reg-step="0" class="reg-step-pane flex-1 flex flex-col justify-between py-2">
+        <div class="space-y-4 text-center pt-4">
+          <div class="w-48 h-36 mx-auto rounded-3xl bg-blue-500/15 border border-white/10 flex items-center justify-center gap-2 relative">
+            <span class="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center text-xl shadow-lg"><i class="fas fa-user-friends"></i></span>
+            <span class="w-12 h-12 rounded-full bg-rose-500 text-white flex items-center justify-center text-xl shadow-lg"><i class="fas fa-heart"></i></span>
+            <span class="w-12 h-12 rounded-full bg-sky-500 text-white flex items-center justify-center text-xl shadow-lg"><i class="fas fa-thumbs-up"></i></span>
+          </div>
+          <h2 class="text-xl font-extrabold">Tham gia S-Chat Social</h2>
+          <p class="text-xs text-gray-400 px-4 leading-relaxed">Chúng tôi sẽ giúp bạn tạo tài khoản mới sau vài bước dễ dàng.</p>
+          <button type="button" onclick="mobRegGo(1)" class="w-full py-3 rounded-lg bg-[#1877f2] hover:bg-[#166fe5] text-white font-bold text-sm shadow mt-4">Tiếp</button>
+        </div>
+        <button type="button" onclick="closeRegFlow()" class="text-xs font-bold text-[#1877f2] py-3 text-center">Bạn đã có tài khoản?</button>
+      </div>
+
+      <div data-reg-step="1" class="reg-step-pane hidden space-y-5 pt-4">
+        <div class="text-center space-y-1">
+          <h2 class="text-xl font-extrabold">Bạn tên gì?</h2>
+          <p class="text-xs text-gray-400">Nhập tên bạn sử dụng trong đời thực.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-3 pt-2">
+          <div class="reg-line-field">
+            <label class="text-[11px] font-semibold text-[#1877f2]">Tên</label>
+            <input id="mobRegFirstName" type="text" maxlength="20" placeholder="VD: An" class="reg-line-in">
+          </div>
+          <div class="reg-line-field">
+            <label class="text-[11px] font-semibold text-gray-400">Họ</label>
+            <input id="mobRegLastName" type="text" maxlength="20" placeholder="VD: Nguyễn" class="reg-line-in">
+          </div>
+        </div>
+        <button type="button" onclick="mobRegNextFromName()" class="w-full py-3 rounded-lg bg-[#1877f2] hover:bg-[#166fe5] text-white font-bold text-sm shadow">Tiếp</button>
+      </div>
+
+      <div data-reg-step="2" class="reg-step-pane hidden space-y-5 pt-4">
+        <div class="text-center space-y-1">
+          <h2 class="text-xl font-extrabold">Sinh nhật của bạn khi nào?</h2>
+          <p class="text-xs text-gray-400">Chọn ngày sinh của bạn. Bạn luôn có thể đặt thông tin này ở chế độ riêng tư vào lúc khác.</p>
+        </div>
+        <div class="py-3 space-y-4">
+          <div class="grid grid-cols-3 gap-2.5 max-w-xs mx-auto text-center">
+            <div class="space-y-1"><div class="text-[11px] text-gray-400">Ngày</div><select id="mobRegDay" class="reg-wheel-sel"></select></div>
+            <div class="space-y-1"><div class="text-[11px] text-gray-400">Tháng</div><select id="mobRegMonth" class="reg-wheel-sel"></select></div>
+            <div class="space-y-1"><div class="text-[11px] text-gray-400">Năm</div><select id="mobRegYear" class="reg-wheel-sel"></select></div>
+          </div>
+          <div id="mobRegAgeText" class="text-center text-sm font-bold text-gray-300">18 tuổi</div>
+        </div>
+        <button type="button" onclick="mobRegNextFromDob()" class="w-full py-3 rounded-lg bg-[#1877f2] hover:bg-[#166fe5] text-white font-bold text-sm shadow">Tiếp</button>
+      </div>
+
+      <div data-reg-step="3" class="reg-step-pane hidden space-y-4 pt-4">
+        <div class="text-center space-y-1">
+          <h2 class="text-xl font-extrabold">Giới tính của bạn là gì?</h2>
+          <p class="text-xs text-gray-400">Về sau, bạn có thể thay đổi những ai nhìn thấy giới tính của mình trên trang cá nhân.</p>
+        </div>
+        <div class="divide-y divide-white/10 border-y border-white/10">
+          <label class="reg-mob-radio"><span class="font-semibold text-sm">Nữ</span><input type="radio" name="mobRegGender" value="Nữ"></label>
+          <label class="reg-mob-radio"><span class="font-semibold text-sm">Nam</span><input type="radio" name="mobRegGender" value="Nam"></label>
+          <label class="reg-mob-radio items-start">
+            <div class="pr-3">
+              <div class="font-semibold text-sm">Tùy chỉnh</div>
+              <div class="text-xs text-gray-400 mt-0.5">Chọn Tùy chỉnh nếu bạn thuộc giới tính khác hoặc không muốn tiết lộ.</div>
+            </div>
+            <input type="radio" name="mobRegGender" value="Tùy chỉnh" class="mt-1">
+          </label>
+        </div>
+        <input id="mobRegCustomGender" type="text" maxlength="25" placeholder="Nhập giới tính tùy chỉnh (không bắt buộc)" class="hidden reg-input">
+        <button type="button" onclick="mobRegNextFromGender()" class="w-full py-3 rounded-lg bg-[#1877f2] hover:bg-[#166fe5] text-white font-bold text-sm shadow">Tiếp</button>
+      </div>
+
+      <form id="mobRegFinishForm" data-reg-step="4" class="reg-step-pane hidden space-y-4 pt-4" novalidate>
+        <div class="text-center space-y-1">
+          <h2 class="text-xl font-extrabold">Email & Mật khẩu</h2>
+          <p class="text-xs text-gray-400">Nhập email và tạo mật khẩu an toàn để hoàn tất đăng ký.</p>
+        </div>
+        <input id="mobRegEmail" type="email" autocomplete="email" placeholder="Địa chỉ Email" class="reg-input" required>
+        <div class="u404-box" id="mobRegStrengthBox" data-lv="0">
+          <div class="relative">
+            <input id="mobRegPass" type="password" autocomplete="new-password" placeholder="Mật khẩu mới (tối thiểu 8 ký tự)" class="reg-input pr-10" required>
+            <button type="button" onclick="toggleRegPass('mobRegPass',this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs px-1"><i class="fas fa-eye"></i></button>
+          </div>
+          <div class="u404-st"><div class="u404-bars" id="mobRegPassBars"><i></i><i></i><i></i><i></i></div><em id="mobRegPassLvl"></em></div>
+          <ul class="u404-rules" id="mobRegPassRules">
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>8+ ký tự</span></li>
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>Có ít nhất 1 chữ số</span></li>
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>Có ký tự đặc biệt (@, #, !...)</span></li>
+          </ul>
+        </div>
+        <input id="mobRegConfirm" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu" class="reg-input" required>
+        <button id="mobRegSubmitBtn" type="submit" class="w-full py-3 rounded-lg bg-[#00a400] hover:bg-[#008f00] text-white font-extrabold text-sm shadow">Đăng ký</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- FORGOT PASSWORD MODAL (#405 + #406 + #404) -->
+  <div id="forgotModal" class="hidden fixed inset-0 z-[115] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeModal('forgotModal')">
+    <div class="glass-card w-full max-w-sm p-5 space-y-4 u405-box shadow-2xl" style="animation:popIn .18s var(--ux-spring)">
+      <span id="fgPlane" class="u405-plane" aria-hidden="true"><svg viewBox="0 0 30 30"><path class="p1" d="M3 14.2 27 4l-7.6 21.6-5.4-6.2z"/><path class="p2" d="M14 19.4 27 4 11.2 17.6l1.6 6.4z"/></svg></span>
+      <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+        <h3 class="font-extrabold text-base">Khôi phục mật khẩu</h3>
+        <button type="button" onclick="closeModal('forgotModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 text-sm">✕</button>
+      </div>
+      <form id="fgStage1" class="space-y-3" novalidate>
+        <p class="text-xs text-gray-400">Nhập Gmail đã đăng ký để nhận mã xác nhận 6 số.</p>
+        <div class="u403-f" id="fgEmailField"><input id="fgEmail" class="u403-in" type="email" autocomplete="email" required><label>Email khôi phục</label></div>
+        <button id="fgSendBtn" type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">Gửi mã 6 số</button>
+      </form>
+      <div id="fgStage2" class="hidden text-center space-y-2.5">
+        <svg class="u405-env" viewBox="0 0 72 60"><rect class="bk" x="6" y="16" width="60" height="40" rx="6"/><g class="letter"><rect class="lt" x="14" y="6" width="44" height="34" rx="4"/><path class="ln" d="M21 15h22M21 21h30M21 27h18"/></g><path class="fr" d="M6 22v28a6 6 0 0 0 6 6h48a6 6 0 0 0 6-6V22L38.6 40.6a4.5 4.5 0 0 1-5.2 0z"/><path class="fl" d="M8 17.5c-1.2-.9-.6-1.5.9-1.5h54.2c1.5 0 2.1.6.9 1.5L38.4 37a4 4 0 0 1-4.8 0z"/></svg>
+        <div class="text-sm font-bold">Kiểm tra Gmail của bạn</div>
+        <div class="text-xs text-gray-400">Mã 6 số đã gửi tới <b id="fgEnvTo" class="text-gray-200"></b> <button type="button" id="fgChgBtn" class="text-blue-400 font-semibold ml-1">Đổi</button></div>
+        <div id="fgOtpWrap"></div>
+        <p id="fgOtpErr" class="text-xs text-rose-400 font-semibold hidden"></p>
+        <button type="button" id="fgResendBtn" class="u405-re" disabled><span class="u405-ring"><svg viewBox="0 0 26 26"><circle class="tr" cx="13" cy="13" r="10"/><circle class="pr" cx="13" cy="13" r="10"/></svg><em>20</em><i></i></span><span class="u405-rl">Gửi lại mã</span></button>
+      </div>
+      <form id="fgStage3" class="hidden space-y-3" novalidate>
+        <p class="text-xs text-emerald-400 font-semibold">✓ Xác minh thành công! Hãy tạo mật khẩu mới:</p>
+        <div class="u404-box" id="fgStrengthBox" data-lv="0">
+          <div class="relative">
+            <input id="fgNewPass" type="password" autocomplete="new-password" placeholder="Mật khẩu mới (8+ ký tự)" class="reg-input pr-10" required>
+            <button type="button" onclick="toggleRegPass('fgNewPass',this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs px-1"><i class="fas fa-eye"></i></button>
+          </div>
+          <div class="u404-st"><div class="u404-bars" id="fgPassBars"><i></i><i></i><i></i><i></i></div><em id="fgPassLvl"></em></div>
+          <ul class="u404-rules" id="fgPassRules">
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>8+ ký tự</span></li>
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>Có ít nhất 1 chữ số</span></li>
+            <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>Có ký tự đặc biệt (@, #, !...)</span></li>
+          </ul>
+        </div>
+        <input id="fgConfirmPass" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới" class="reg-input" required>
+        <button id="fgSaveBtn" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm">Lưu mật khẩu mới</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appScreen" class="hidden w-full min-w-0 pb-28 lg:pb-6">
+  <header id="appHeader" class="safe-top sticky top-0 z-40 bg-[#18191B]/95 backdrop-blur border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+        <button type="button" onclick="goHome('all')" class="flex items-center gap-2 shrink-0">
+          <img src="LOGO%20S-CHATTING.png" alt="S-Chat" class="hidden sm:block w-9 h-9 rounded-[10px] object-cover border border-white/15">
+          <span class="brand-wordmark text-xl sm:text-lg font-black sm:font-extrabold tracking-tight leading-none">S-Chat</span>
+        </button>
+        <div class="relative hidden sm:block">
+          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+          <input id="searchInput" type="text" placeholder="Tìm bài viết, bạn bè, nhóm..." class="bg-[#242526] border border-white/10 rounded-full pl-9 pr-4 py-1.5 text-sm w-44 md:w-52 xl:w-64 outline-none focus:border-blue-500">
+        </div>
+      </div>
+
+      <div class="hidden lg:flex items-center gap-1.5 xl:gap-4 text-lg text-gray-400">
+        <button onclick="goHome('all')" id="navHome" class="text-blue-400 px-2.5 py-1.5 rounded-xl hover:bg-white/5" title="Bảng tin"><i class="fas fa-home"></i></button>
+        <button onclick="togglePcChatMenu(this)" id="navMessages" class="relative px-2.5 py-1.5 rounded-xl hover:bg-white/5" title="Tin nhắn"><i class="fas fa-comment-dots"></i><span id="pcChatBadge" class="hidden absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">0</span></button>
+        <button onclick="openRadarPage()" id="navRadar" class="px-2.5 py-1.5 rounded-xl hover:bg-white/5" title="Rada quét bạn gần"><i class="fas fa-satellite-dish"></i></button>
+        <button onclick="openGroupsPage()" id="navGroups" class="px-2.5 py-1.5 rounded-xl hover:bg-white/5" title="Nhóm"><i class="fas fa-users"></i></button>
+        <button onclick="openDatingPage()" id="navDating" class="px-2.5 py-1.5 rounded-xl hover:bg-white/5" title="Hẹn hò"><i class="fas fa-heart"></i></button>
+        <button onclick="openLitChatPage()" id="navLitChat" class="px-2.5 py-1.5 rounded-xl hover:bg-white/5" title="LitChat - Phòng nói chuyện"><i class="fas fa-headset"></i></button>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button type="button" onclick="triggerPwaInstall()" id="headerInstallBtn" class="pwa-trigger-btn hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 text-xs font-bold border border-blue-500/30 shrink-0" title="Thêm vào màn hình chính">
+          <i class="fas fa-download"></i><span class="pwa-trigger-lbl">Cài App</span>
+        </button>
+        <button onclick="openStoryModal()" class="lg:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#242526] flex items-center justify-center text-gray-200 shrink-0" title="Tạo tin"><i class="fas fa-plus text-xs"></i></button>
+        <button onclick="$('mobileSearchBar').classList.toggle('hidden')" class="sm:hidden w-8 h-8 rounded-full bg-[#242526] flex items-center justify-center text-gray-200 shrink-0" title="Tìm kiếm"><i class="fas fa-search text-xs"></i></button>
+        <button onclick="openLitChatPage()" class="lg:hidden h-8 sm:h-9 px-2 sm:px-2.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white flex items-center justify-center gap-1 text-[11px] font-extrabold shadow shrink-0" title="LitChat - Phòng nói chuyện"><i class="fas fa-headset"></i><span class="hidden min-[380px]:inline">LitChat</span></button>
+        <button onclick="msgPageKey=null;openMessagesPage()" class="lg:hidden relative w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#242526] flex items-center justify-center text-gray-200 shrink-0" title="Tin nhắn">
+          <i class="fas fa-comment-dots text-sm"></i>
+          <span id="mobChatBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+        </button>
+        <button id="notifBtn" onclick="toggleNotifMenu(this)" class="u074-bell hidden lg:flex relative w-9 h-9 rounded-full bg-[#242526] hover:bg-white/10 items-center justify-center text-gray-300 shrink-0" title="Thông báo">
+          <i class="fas fa-bell text-sm"></i>
+          <span id="notifBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+        </button>
+
+        <div class="u408-w" id="accountMenuWrap">
+          <button type="button" onclick="toggleAccountMenu()" class="flex items-center gap-1.5 hover:bg-white/5 rounded-full p-0.5 sm:p-1 lg:pr-2.5 relative">
+            <div id="navAvatar"></div>
+            <span id="navName" class="text-sm font-medium hidden lg:inline max-w-[95px] xl:max-w-[110px] truncate"></span>
+            <i class="fas fa-chevron-down text-[10px] text-gray-400 hidden lg:inline"></i>
+          </button>
+          <div class="u408-m u408-fb">
+            <div id="accPaneMain" class="acc-pane space-y-1">
+              <div class="p-2 rounded-xl bg-[#242526] border border-white/10 mb-1.5 space-y-1.5">
+                <button type="button" onclick="closeAccountMenu();openProfilePage(me.uid)" class="w-full flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-white/5 text-left">
+                  <div id="accMenuAv" class="shrink-0"></div>
+                  <div class="min-w-0 flex-1">
+                    <div id="accMenuName" class="font-bold text-sm truncate"></div>
+                    <div id="accMenuMail" class="text-[11px] text-gray-400 truncate"></div>
+                  </div>
+                </button>
+                <div class="h-px bg-white/10"></div>
+                <button type="button" onclick="showAccPane('profiles')" class="w-full py-1.5 px-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-semibold flex items-center justify-center gap-2">
+                  <i class="fas fa-user-friends text-gray-300"></i> Xem tất cả trang cá nhân
+                </button>
+              </div>
+              <button type="button" class="u408-it justify-between" onclick="closeAccountMenu();triggerPwaInstall()">
+                <span class="flex items-center gap-2.5"><span class="acc-ic text-blue-400"><i class="fas fa-mobile-alt"></i></span><span class="pwa-trigger-lbl">Thêm vào màn hình chính</span></span>
+                <span id="accPwaStatus" class="text-[10px] font-bold text-emerald-400 hidden">✓ Đã cài</span>
+              </button>
+              <button type="button" class="u408-it justify-between" onclick="showAccPane('settings')">
+                <span class="flex items-center gap-2.5"><span class="acc-ic"><i class="fas fa-cog"></i></span><span>Cài đặt và quyền riêng tư</span></span>
+                <i class="fas fa-chevron-right text-xs text-gray-400"></i>
+              </button>
+              <button type="button" class="u408-it justify-between" onclick="showAccPane('help')">
+                <span class="flex items-center gap-2.5"><span class="acc-ic"><i class="fas fa-question-circle"></i></span><span>Trợ giúp và hỗ trợ</span></span>
+                <i class="fas fa-chevron-right text-xs text-gray-400"></i>
+              </button>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();openReportModal()">
+                <span class="acc-ic"><i class="fas fa-comment-alt"></i></span>
+                <span class="flex-1"><div>Báo cáo sự cố</div><div class="text-[10px] text-gray-400 font-normal">CTRL + B</div></span>
+              </button>
+              <button type="button" class="u408-it justify-between" onclick="showAccPane('display')">
+                <span class="flex items-center gap-2.5"><span class="acc-ic"><i id="accThemeIcon" class="fas fa-moon"></i></span><span>Màn hình và trợ năng</span></span>
+                <i class="fas fa-chevron-right text-xs text-gray-400"></i>
+              </button>
+              <button id="adminMenuBtn" type="button" class="hidden u408-it justify-between text-amber-400" onclick="closeAccountMenu();openAdminDashboardModal()">
+                <span class="flex items-center gap-2.5"><span class="acc-ic text-amber-400"><i class="fas fa-shield-alt"></i></span><span>Quản trị & Báo cáo</span></span>
+                <span id="adminMenuBadge" class="hidden px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold">0</span>
+              </button>
+              <button type="button" class="u408-it text-red-400" onclick="logoutNow()">
+                <span class="acc-ic text-red-400"><i class="fas fa-sign-out-alt"></i></span><span>Đăng xuất</span>
+              </button>
+              <div class="px-2 pt-1.5 text-[10.5px] text-gray-500 leading-snug">Quyền riêng tư · Điều khoản · Cookie · S-Chat Social</div>
+            </div>
+
+            <div id="accPaneProfiles" class="acc-pane hidden space-y-1.5">
+              <div class="flex items-center gap-2 px-1 py-1">
+                <button type="button" onclick="showAccPane('main')" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center"><i class="fas fa-arrow-left text-xs"></i></button>
+                <span class="font-extrabold text-base">Chọn trang cá nhân</span>
+              </div>
+              <div id="accProfilesList" class="space-y-1 max-h-60 overflow-y-auto no-scrollbar"></div>
+              <button type="button" onclick="closeAccountMenu();openProfileModal()" class="w-full py-2 rounded-xl bg-[#242526] hover:bg-white/10 text-xs font-bold border border-white/10">✎ Chỉnh sửa hồ sơ hiện tại</button>
+            </div>
+
+            <div id="accPaneSettings" class="acc-pane hidden space-y-1">
+              <div class="flex items-center gap-2 px-1 py-1">
+                <button type="button" onclick="showAccPane('main')" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center"><i class="fas fa-arrow-left text-xs"></i></button>
+                <span class="font-extrabold text-base leading-tight">Cài đặt và quyền riêng tư</span>
+              </div>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();openSettingsPage('main')"><span class="acc-ic"><i class="fas fa-cog"></i></span><span>Cài đặt</span></button>
+              <button type="button" class="u408-it justify-between" onclick="closeAccountMenu();openSettingsPage('lang')"><span class="flex items-center gap-2.5"><span class="acc-ic"><i class="fas fa-globe"></i></span><span>Ngôn ngữ</span></span><i class="fas fa-chevron-right text-xs text-gray-400"></i></button>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();openSettingsPage('privacy')"><span class="acc-ic"><i class="fas fa-user-lock"></i></span><span>Kiểm tra quyền riêng tư</span></button>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();openSettingsPage('blocking')"><span class="acc-ic"><i class="fas fa-ban"></i></span><span>Danh sách chặn</span></button>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();openSettingsPage('activity')"><span class="acc-ic"><i class="fas fa-list-ul"></i></span><span>Nhật ký hoạt động</span></button>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();openSettingsPage('audience')"><span class="acc-ic"><i class="fas fa-sliders-h"></i></span><span>Tùy chọn về nội dung</span></button>
+            </div>
+
+            <div id="accPaneHelp" class="acc-pane hidden space-y-1">
+              <div class="flex items-center gap-2 px-1 py-1">
+                <button type="button" onclick="showAccPane('main')" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center"><i class="fas fa-arrow-left text-xs"></i></button>
+                <span class="font-extrabold text-base">Trợ giúp và hỗ trợ</span>
+              </div>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();showToast('Mọi thắc mắc hãy gửi qua mục Báo cáo sự cố để được hỗ trợ nhanh nhất!','blue')"><span class="acc-ic"><i class="fas fa-question-circle"></i></span><span>Trung tâm trợ giúp</span></button>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();showToast('Không bao giờ chia sẻ mật khẩu hoặc mã OTP cho bất kỳ ai.','amber')"><span class="acc-ic"><i class="fas fa-shield-alt"></i></span><span>Ngăn chặn hành vi lừa đảo</span></button>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();openReportModal()"><span class="acc-ic"><i class="fas fa-inbox"></i></span><span>Hộp thư hỗ trợ (phicao2kk@gmail.com)</span></button>
+              <button type="button" class="u408-it" onclick="closeAccountMenu();openReportModal()"><span class="acc-ic"><i class="fas fa-exclamation-triangle"></i></span><span>Báo cáo sự cố</span></button>
+            </div>
+
+            <div id="accPaneDisplay" class="acc-pane hidden space-y-2.5">
+              <div class="flex items-center gap-2 px-1 py-1">
+                <button type="button" onclick="showAccPane('main')" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center"><i class="fas fa-arrow-left text-xs"></i></button>
+                <span class="font-extrabold text-base">Màn hình và trợ năng</span>
+              </div>
+              <div class="px-2 space-y-1.5">
+                <div class="flex items-start gap-2.5"><span class="acc-ic mt-0.5"><i class="fas fa-moon"></i></span><div><div class="font-bold text-sm">Chế độ tối</div><div class="text-[11px] text-gray-400">Điều chỉnh giao diện để giảm độ chói.</div></div></div>
+                <label class="acc-rad-row"><span>Tắt</span><input type="radio" name="accThemeOpt" value="light" onchange="setThemeMode('light')"></label>
+                <label class="acc-rad-row"><span>Bật</span><input type="radio" name="accThemeOpt" value="dark" onchange="setThemeMode('dark')"></label>
+                <label class="acc-rad-row"><span>Tự động (theo máy)</span><input type="radio" name="accThemeOpt" value="auto" onchange="setThemeMode('auto')"></label>
+              </div>
+              <div class="px-2 space-y-1.5 border-t border-white/10 pt-2">
+                <div class="flex items-start gap-2.5"><span class="acc-ic mt-0.5"><i class="fas fa-compress-alt"></i></span><div><div class="font-bold text-sm">Chế độ Thu gọn</div><div class="text-[11px] text-gray-400">Giảm kích thước chữ để hiển thị nhiều hơn.</div></div></div>
+                <label class="acc-rad-row"><span>Tắt</span><input type="radio" name="accCompactOpt" value="0" onchange="setCompactMode(false)"></label>
+                <label class="acc-rad-row"><span>Bật</span><input type="radio" name="accCompactOpt" value="1" onchange="setCompactMode(true)"></label>
+              </div>
+              <button type="button" class="u408-it justify-between" onclick="closeAccountMenu();openAppThemeColorModal()"><span class="flex items-center gap-2.5"><span class="acc-ic text-blue-400"><i class="fas fa-palette"></i></span><span>Màu chủ đề giao diện</span></span><i class="fas fa-chevron-right text-xs text-gray-400"></i></button>
+              <button type="button" class="u408-it justify-between" onclick="closeAccountMenu();$('shortcutsModal').classList.remove('hidden')"><span class="flex items-center gap-2.5"><span class="acc-ic"><i class="fas fa-keyboard"></i></span><span>Bàn phím</span></span><i class="fas fa-chevron-right text-xs text-gray-400"></i></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="mobileSearchBar" class="hidden sm:hidden px-3 pb-2.5">
+      <div class="relative">
+        <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+        <input id="mobileSearchInput" type="text" placeholder="Tìm bài viết, bạn bè, nhóm..." class="w-full bg-[#242526] border border-white/10 rounded-full pl-9 pr-4 py-2 text-xs outline-none focus:border-blue-500">
+      </div>
+    </div>
+  </header>
+
+  <div id="notifBanner" class="hidden max-w-2xl mx-auto mt-3 px-3">
+    <div class="glass-card p-3 flex items-center justify-between gap-2.5 border-amber-500/30">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0"><i class="fas fa-bell text-sm"></i></div>
+        <div class="min-w-0"><div class="text-xs font-bold truncate">Bật thông báo tin nhắn mới?</div><div class="text-[11px] text-gray-400 truncate">Nhận chuông khi ở tab khác.</div></div>
+      </div>
+      <div class="flex gap-1.5 shrink-0">
+        <button onclick="dismissNotifPrompt()" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-[#242526] text-gray-300">Sau</button>
+        <button onclick="enableBrowserNotifs()" class="text-[11px] px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">Bật</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 1: FEED -->
+  <div id="feedLayout" class="w-full max-w-7xl mx-auto px-3 sm:px-4 py-4 flex gap-5 items-start">
+    <aside class="hidden lg:block sticky top-20 shrink-0">
+      <nav class="u040-rail is-wide" id="leftRail">
+        <div class="flex items-center justify-between mb-3 px-2">
+          <span class="text-xs font-bold text-gray-400 uppercase tracking-wider truncate">Điều hướng</span>
+          <button onclick="toggleRail()" class="w-7 h-7 rounded-lg bg-[#242526] flex items-center justify-center text-gray-300 hover:text-white"><i id="railIcon" class="fas fa-chevron-left text-xs"></i></button>
+        </div>
+        <ul class="u040-nav">
+          <li class="u040-hl" id="railHl"></li>
+          <li><button class="u040-it is-cur" data-rail="0" onclick="moveRail(0);goHome('all')"><i class="fas fa-home fa-fw text-blue-400"></i><span>Bảng tin</span></button></li>
+          <li><button class="u040-it" data-rail="1" onclick="moveRail(1);openRadarPage()"><i class="fas fa-satellite-dish fa-fw text-emerald-400"></i><span>Rada bạn gần</span></button></li>
+          <li><button class="u040-it" data-rail="2" onclick="moveRail(2);openProfilePage(me.uid)"><i class="fas fa-user fa-fw text-sky-400"></i><span>Trang cá nhân</span></button></li>
+          <li><button class="u040-it" data-rail="3" onclick="moveRail(3);openSavedPage()"><i class="fas fa-bookmark fa-fw text-amber-400"></i><span>Bài đã lưu</span></button></li>
+          <li><button class="u040-it" data-rail="4" onclick="openStoryModal()"><i class="fas fa-plus-circle fa-fw text-sky-400"></i><span>Tạo Story 24h</span></button></li>
+          <li><button class="u040-it" data-rail="5" onclick="openGroupModal()"><i class="fas fa-users fa-fw text-blue-400"></i><span>Tạo nhóm chat</span></button></li>
+          <li><button class="u040-it" data-rail="6" onclick="moveRail(6);openDatingPage()"><i class="fas fa-heart fa-fw text-rose-400"></i><span>Hẹn hò</span></button></li>
+          <li><button class="u040-it" data-rail="7" onclick="moveRail(7);openGroupsPage()"><i class="fas fa-layer-group fa-fw text-cyan-400"></i><span>Nhóm</span></button></li>
+          <li><button class="u040-it" data-rail="8" onclick="moveRail(8);openSettingsPage('main')"><i class="fas fa-cog fa-fw text-gray-300"></i><span>Cài đặt</span></button></li>
+          <li><button class="u040-it" data-rail="9" onclick="moveRail(9);openMessagesPage()"><i class="fas fa-comment-dots fa-fw text-blue-400"></i><span>Tin nhắn</span></button></li>
+          <li><button class="u040-it" data-rail="10" onclick="moveRail(10);openLitChatPage()"><i class="fas fa-headset fa-fw text-violet-400"></i><span>LitChat</span></button></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <main class="flex-1 w-full min-w-0 max-w-2xl mx-auto space-y-4">
+      <div class="glass-card p-3 w-full min-w-0"><div id="storiesBar" class="flex gap-2.5 overflow-x-auto no-scrollbar pb-1"></div></div>
+
+      <div id="feedComposerSlot" class="w-full min-w-0">
+        <div id="postForm" class="glass-card p-3 flex items-center gap-2.5 w-full min-w-0">
+          <div id="composerAvatar" class="shrink-0 cursor-pointer" onclick="openProfilePage(me.uid)"></div>
+          <button type="button" onclick="openCreatePostModal()" class="flex-1 min-w-0 text-left bg-[#242526] hover:bg-white/10 border border-white/10 rounded-full px-4 py-2 text-xs sm:text-sm text-gray-400 truncate"><span id="composerTriggerText">Bạn đang nghĩ gì thế?</span></button>
+          <button type="button" onclick="openCreatePostModal('photo')" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-emerald-400 shrink-0" title="Ảnh/video"><i class="fas fa-images"></i></button>
+          <button type="button" onclick="openCreatePostModal('feeling')" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-amber-400 shrink-0" title="Cảm xúc/hoạt động"><i class="far fa-smile text-lg"></i></button>
+        </div>
+      </div>
+
+      <div id="ptrInd" class="u085-ind"><span class="u085-spin"></span><span class="text-xs font-semibold text-gray-400">Đang cập nhật bảng tin...</span></div>
+
+      <div id="feed" class="space-y-4 w-full min-w-0"></div>
+    </main>
+
+    <aside class="w-60 lg:w-64 xl:w-72 hidden md:block sticky top-24 shrink-0">
+      <div class="glass-card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold text-sm text-gray-200">Đoạn chat (giữ để xem)</h3>
+          <span id="userCount" class="text-xs text-gray-400"></span>
+        </div>
+        <div id="friendsList" class="space-y-1 max-h-[70vh] overflow-y-auto no-scrollbar"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- VIEW 2: RADAR -->
+  <div id="radarLayout" class="hidden w-full max-w-2xl mx-auto px-3 sm:px-4 py-5 space-y-5">
+    <div class="glass-card p-4 sm:p-6 text-center space-y-4 u186" id="radarBox">
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-left min-w-0">
+          <h2 class="text-base sm:text-lg font-extrabold flex items-center gap-2"><i class="fas fa-satellite-dish text-emerald-400"></i> Rada bạn ở gần</h2>
+          <p class="text-[11px] sm:text-xs text-gray-400">Quét thành viên quanh bạn & đo khoảng cách thật</p>
+        </div>
+        <button onclick="goHome('all')" class="text-xs px-3 py-1.5 rounded-xl bg-[#242526] border border-white/10 shrink-0">← Bảng tin</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-[#242526] border border-white/10 text-xs text-left">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1 font-bold">
+            <span class="truncate"><i class="fas fa-crosshairs text-emerald-400 mr-1"></i>Phạm vi</span>
+            <span id="radarRangeBadge" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 shrink-0">10 km</span>
+          </div>
+          <select id="radarRangeSelect" onchange="setRadarRange(+this.value)" class="w-full bg-[#18191B] border border-white/15 rounded-lg px-2 py-1.5 text-xs font-semibold outline-none">
+            <option value="0.2">200 m</option>
+            <option value="0.5">500 m</option>
+            <option value="1">1 km (1.000 m)</option>
+            <option value="3">3 km</option>
+            <option value="5">5 km</option>
+            <option value="10" selected>10 km</option>
+            <option value="25">25 km</option>
+            <option value="50">50 km</option>
+            <option value="0">Tất cả khoảng cách</option>
+          </select>
+        </div>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1 font-bold">
+            <span class="truncate"><i class="fas fa-users text-sky-400 mr-1"></i>Trên rada</span>
+            <span id="radarMaxBadge" class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 shrink-0">6 người</span>
+          </div>
+          <select id="radarMaxSelect" onchange="setRadarMax(+this.value)" class="w-full bg-[#18191B] border border-white/15 rounded-lg px-2 py-1.5 text-xs font-semibold outline-none">
+            <option value="3">Tối đa 3 người</option>
+            <option value="6" selected>Tối đa 6 người</option>
+            <option value="8">Tối đa 8 người</option>
+            <option value="12">Tối đa 12 người</option>
+            <option value="20">Tối đa 20 người</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="u186-rd" id="radarCircle">
+        <div class="u186-sw" id="radarSweep"></div>
+        <i class="u186-wv"></i><i class="u186-wv"></i>
+        <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 290 290" id="radarLines"></svg>
+        <span id="radarRingInnerLbl" class="absolute left-1/2 top-[22%] -translate-x-1/2 text-[9px] font-bold text-emerald-300/75 pointer-events-none">5 km</span>
+        <span id="radarRingOuterLbl" class="absolute left-1/2 top-[3%] -translate-x-1/2 text-[9px] font-bold text-emerald-300/90 pointer-events-none">10 km</span>
+        <div class="u186-me absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-emerald-400 text-emerald-950 flex items-center justify-center shadow-lg font-black text-[10px] ring-4 ring-emerald-400/25 z-10">Bạn</div>
+      </div>
+
+      <div id="radarPairDist" class="hidden text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2"></div>
+
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <button id="radarScanBtn" onclick="runRadarScan()" class="px-4 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center gap-2">
+          <i class="fas fa-satellite-dish"></i> <span id="radarBtnText">Quét bạn gần đây</span>
+        </button>
+        <button onclick="shareMyGeo()" class="px-3.5 py-2.5 rounded-xl bg-[#242526] border border-white/10 text-xs font-semibold text-gray-300">
+          <i class="fas fa-location-dot text-rose-400"></i> Cập nhật GPS
+        </button>
+      </div>
+      <p id="radarStatus" class="text-xs text-gray-400">Bấm "Quét bạn gần đây" để dò tín hiệu quanh bạn.</p>
+      <div id="radarResults" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left"></div>
+    </div>
+  </div>
+
+  <!-- SINGLE POST PAGE (NHẢY TỪ MESSENGER / LINK BÀI VIẾT) -->
+  <div id="singlePostLayout" class="hidden w-full min-h-[100dvh] lg:min-h-0 lg:max-w-2xl lg:mx-auto lg:py-4 lg:px-4"></div>
+
+  <!-- SEARCH RESULTS PAGE -->
+  <div id="searchLayout" class="hidden w-full max-w-6xl mx-auto px-3 sm:px-4 py-5">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+      <aside class="md:col-span-4 lg:col-span-3 glass-card p-4 space-y-3 md:sticky md:top-20">
+        <div class="flex items-center justify-between">
+          <h2 class="font-extrabold text-base sm:text-lg">Kết quả tìm kiếm</h2>
+          <button onclick="goHome('all')" class="text-xs text-blue-400 hover:underline">Đóng</button>
+        </div>
+        <div class="text-xs font-bold text-gray-400 uppercase pt-1">Bộ lọc</div>
+        <div class="flex md:flex-col gap-1.5 overflow-x-auto no-scrollbar" id="searchFilterBtns">
+          <button onclick="setSearchFilter('all')" data-sf="all" class="sf-btn px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-semibold bg-blue-600/20 text-blue-300 shrink-0"><i class="fas fa-layer-group w-5"></i> Tất cả</button>
+          <button onclick="setSearchFilter('people')" data-sf="people" class="sf-btn px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-semibold text-gray-300 hover:bg-white/5 shrink-0"><i class="fas fa-users w-5"></i> Mọi người</button>
+          <button onclick="setSearchFilter('posts')" data-sf="posts" class="sf-btn px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-semibold text-gray-300 hover:bg-white/5 shrink-0"><i class="fas fa-newspaper w-5"></i> Bài viết</button>
+          <button onclick="setSearchFilter('groups')" data-sf="groups" class="sf-btn px-3 py-2 rounded-xl text-left text-xs sm:text-sm font-semibold text-gray-300 hover:bg-white/5 shrink-0"><i class="fas fa-comments w-5"></i> Nhóm chat</button>
+        </div>
+        <div class="pt-2 border-t border-white/10 space-y-2 text-xs">
+          <label class="u433-row w-full justify-between"><span>Bài viết gần đây (7 ngày)</span><input id="sfRecent" type="checkbox" onchange="renderSearchPage()" class="u433-in"><span class="u433-sw"></span></label>
+          <label class="u433-row w-full justify-between"><span>Chỉ bài có ảnh</span><input id="sfMedia" type="checkbox" onchange="renderSearchPage()" class="u433-in"><span class="u433-sw"></span></label>
+        </div>
+      </aside>
+      <section id="searchResultsBody" class="md:col-span-8 lg:col-span-9 space-y-4 min-w-0"></section>
+    </div>
+  </div>
+
+  <!-- VIEW 3: PROFILE PAGE -->
+  <div id="profileLayout" class="hidden w-full pb-12">
+    <div class="bg-[#18191B] border-b border-white/10">
+      <div class="max-w-5xl mx-auto">
+        <div class="relative h-44 sm:h-80 bg-gradient-to-br from-slate-800 via-slate-900 to-blue-950 sm:rounded-b-2xl overflow-hidden">
+          <img id="pfCoverImg" class="hidden w-full h-full object-cover cursor-pointer" onclick="openLightbox(this.src)">
+          <label id="pfCoverEditBtn" class="hidden absolute bottom-3 right-3 bg-black/70 hover:bg-black text-white text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer flex items-center gap-1.5 backdrop-blur">
+            <i class="fas fa-camera"></i> <span class="hidden sm:inline">Chỉnh sửa ảnh bìa</span><span class="sm:hidden">Ảnh bìa</span>
+            <input id="pfCoverFile" type="file" accept="image/*" class="hidden">
+          </label>
+        </div>
+        <div class="px-3 sm:px-8 pb-3">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 -mt-12 sm:-mt-10 mb-3 relative z-10">
+            <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+              <div class="relative inline-block self-start">
+                <div id="pfAvatarWrap" class="rounded-full p-1 bg-[#18191B]"></div>
+                <button id="pfQuickAvatarBtn" onclick="openProfileModal()" class="hidden absolute bottom-1.5 right-1.5 w-8 h-8 rounded-full bg-[#3A3B3C] hover:bg-blue-600 text-white flex items-center justify-center border-2 border-[#18191B]"><i class="fas fa-camera text-xs"></i></button>
+              </div>
+              <div class="pb-1 min-w-0">
+                <div id="pfThoughtBubble" class="hidden inline-block text-xs bg-[#242526] text-gray-300 px-3 py-1 rounded-2xl mb-1 max-w-full truncate"></div>
+                <h1 id="pfName" class="text-2xl sm:text-3xl font-extrabold truncate"></h1>
+                <div class="flex items-center gap-4 text-xs sm:text-sm text-gray-400 mt-1">
+                  <div><span id="pfFriendOd" class="u054-od text-gray-200 mr-1">0</span>người bạn</div>
+                  <div><span id="pfPostOd" class="u054-od text-gray-200 mr-1">0</span>bài viết</div>
+                </div>
+              </div>
+            </div>
+            <div id="pfActionBtns" class="flex flex-wrap items-center gap-2 pb-1"></div>
+          </div>
+          <hr class="border-white/10">
+          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar pt-1">
+            <button class="profile-tab-btn active" id="pfTabAll" onclick="setProfileTab('all')">Tất cả</button>
+            <button class="profile-tab-btn" id="pfTabAbout" onclick="setProfileTab('about')">Giới thiệu</button>
+            <button class="profile-tab-btn" id="pfTabFriends" onclick="setProfileTab('friends')">Bạn bè</button>
+            <button class="profile-tab-btn" id="pfTabPhotos" onclick="setProfileTab('photos')">Ảnh</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="pfBody" class="max-w-5xl mx-auto px-3 sm:px-4 pt-4"></div>
+  </div>
+
+  <!-- FRIENDS HUB PAGE -->
+  <div id="friendsPageLayout" class="hidden w-full max-w-2xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="goHome('all')" class="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-lg" title="Quay lại Trang chủ"><i class="fas fa-chevron-left"></i></button>
+        <h2 class="text-2xl font-extrabold">Bạn bè</h2>
+      </div>
+      <button onclick="$('friendsFilterSearch').classList.toggle('hidden')" class="w-9 h-9 rounded-full bg-[#242526] flex items-center justify-center text-gray-200"><i class="fas fa-search text-sm"></i></button>
+    </div>
+    <input id="friendsFilterSearch" type="text" placeholder="Tìm bạn bè hoặc gợi ý..." oninput="renderFriendsPage()" class="hidden w-full bg-[#242526] border border-white/10 rounded-full px-4 py-2 text-sm outline-none">
+    <div class="flex gap-2">
+      <button onclick="setFriendsPageTab('all')" id="fpTabAll" class="px-4 py-1.5 rounded-full text-sm font-bold bg-blue-600/25 text-blue-400">Lời mời</button>
+      <button onclick="setFriendsPageTab('suggest')" id="fpTabSuggest" class="px-4 py-1.5 rounded-full text-sm font-bold bg-[#242526] text-gray-200">Gợi ý</button>
+      <button onclick="setFriendsPageTab('mine')" id="fpTabMine" class="px-4 py-1.5 rounded-full text-sm font-bold bg-[#242526] text-gray-200">Bạn bè của bạn</button>
+    </div>
+    <div id="friendsPageBody" class="space-y-3"></div>
+  </div>
+
+  <!-- NOTIFICATIONS FULL PAGE -->
+  <div id="notifPageLayout" class="hidden w-full max-w-2xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-2xl font-extrabold">Thông báo</h2>
+      <button onclick="markAllNotifsRead()" class="text-xs font-bold px-3 py-1.5 rounded-full bg-[#242526] text-blue-400 hover:bg-white/10">Đánh dấu đã đọc</button>
+    </div>
+    <div id="notifPageBody" class="space-y-2"></div>
+  </div>
+
+  <!-- DATING SWIPE PAGE -->
+  <div id="datingLayout" class="hidden w-full max-w-2xl mx-auto px-3 sm:px-4 py-4 space-y-5">
+    <div id="datingOnboard" class="hidden"></div>
+    <div id="datingMain" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-xl sm:text-2xl font-extrabold flex items-center gap-2"><i class="fas fa-heart text-rose-400"></i> Hẹn hò</h2>
+          <p class="text-xs text-gray-400 truncate">Quẹt phải để thích · Quẹt trái để bỏ qua</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="openDatingWizard(0)" class="text-xs px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#242526] border border-white/10 hover:border-blue-500 whitespace-nowrap shrink-0"><i class="fas fa-sliders-h text-blue-400"></i> Hồ sơ</button>
+          <button onclick="goHome('all')" class="text-xs px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#242526] border border-white/10 whitespace-nowrap shrink-0">← Bảng tin</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#18191B] border border-white/10 text-xs font-bold">
+        <button type="button" id="dtTabDeck" onclick="setDatingTab('deck')" class="py-2 rounded-xl bg-blue-600 text-white">🔥 Khám phá</button>
+        <button type="button" id="dtTabAdmirers" onclick="setDatingTab('admirers')" class="py-2 rounded-xl text-gray-300 hover:bg-white/5">💘 Thích bạn <span id="dtAdmCnt"></span></button>
+        <button type="button" id="dtTabMatches" onclick="setDatingTab('matches')" class="py-2 rounded-xl text-gray-300 hover:bg-white/5">💖 Đã thích <span id="dtLikCnt"></span></button>
+      </div>
+
+      <div id="dtPaneDeck" class="space-y-4">
+        <div class="u053">
+          <div id="datingDeck" class="u053-deck" tabindex="0">
+            <div id="datingEnd" class="u053-end">
+              <b class="text-lg font-extrabold">Đã xem hết thẻ hôm nay</b>
+              <small class="text-xs text-gray-400">Xem người bạn đã thích hoặc quẹt lại từ đầu</small>
+              <strong id="datingSavedCnt" class="text-xs text-emerald-400 font-bold"></strong>
+              <div class="flex flex-wrap justify-center gap-2 mt-2">
+                <button type="button" onclick="setDatingTab('matches')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Xem người đã thích →</button>
+                <button type="button" onclick="resetDatingDeck()" class="px-4 py-2 rounded-xl bg-[#242526] border border-white/10 text-xs font-bold">Quẹt lại</button>
+              </div>
+            </div>
+          </div>
+          <div class="u053-bar">
+            <button id="dtNoBtn" class="u053-b no" type="button" title="Bỏ qua"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <button id="dtUndoBtn" class="u053-b undo" type="button" title="Hoàn tác" aria-disabled="true"><svg viewBox="0 0 24 24"><path d="M9 7H15a5 5 0 0 1 0 10H8M9 7l3-3M9 7l3 3"/></svg></button>
+            <button id="dtYesBtn" class="u053-b yes" type="button" title="Thích"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="dtPaneAdmirers" class="hidden space-y-3"></div>
+      <div id="dtPaneMatches" class="hidden space-y-3">
+        <div class="glass-card p-4 space-y-2.5">
+          <div class="font-bold text-sm flex items-center justify-between">
+            <span>💖 Tương hợp (Cả hai cùng thích)</span>
+            <span id="dtMatchCnt" class="text-xs text-rose-400"></span>
+          </div>
+          <div id="datingMatches" class="space-y-2"></div>
+        </div>
+        <div class="glass-card p-4 space-y-2.5">
+          <div class="font-bold text-sm">💌 Đã gửi thích (Đang chờ phản hồi)</div>
+          <div id="datingLikedList" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MATCH CELEBRATION MODAL -->
+  <div id="datingMatchModal" class="hidden fixed inset-0 z-[97] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeModal('datingMatchModal')">
+    <div class="glass-card w-full max-w-xs p-6 text-center space-y-4">
+      <div class="text-3xl">💖</div>
+      <h3 class="text-xl font-extrabold text-rose-400">Tương hợp rồi!</h3>
+      <p id="dtMatchText" class="text-xs text-gray-300"></p>
+      <div id="dtMatchAvs" class="flex items-center justify-center -space-x-3"></div>
+      <div class="flex flex-col gap-2 pt-1">
+        <button id="dtMatchChatBtn" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">💬 Nhắn tin ngay</button>
+        <button type="button" onclick="closeModal('datingMatchModal')" class="w-full py-2 rounded-xl bg-[#242526] text-xs text-gray-300">Tiếp tục quẹt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAVED PAGE -->
+  <div id="savedLayout" class="hidden w-full max-w-7xl mx-auto px-3 sm:px-4 py-4">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+      <aside class="md:col-span-4 lg:col-span-3 glass-card p-4 space-y-3 md:sticky md:top-20">
+        <div class="flex items-center justify-between">
+          <h2 class="text-2xl font-extrabold">Đã lưu</h2>
+          <button type="button" onclick="openSettingsPage('main')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 hover:text-white"><i class="fas fa-cog text-xs"></i></button>
+        </div>
+        <button type="button" onclick="setSavedCollection('all')" id="savedAllBtn" class="w-full flex items-center gap-3 p-2.5 rounded-xl bg-blue-600/20 text-blue-400 font-bold text-sm text-left">
+          <span class="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0"><i class="fas fa-bookmark text-sm"></i></span>
+          <span>Mục đã lưu</span>
+        </button>
+        <div class="h-px bg-white/10"></div>
+        <div class="text-sm font-extrabold">Bộ sưu tập của tôi</div>
+        <div id="savedCollectionsList" class="space-y-1"></div>
+        <button type="button" onclick="createSavedCollection()" class="w-full py-2.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 font-bold text-xs sm:text-sm">+ Tạo bộ sưu tập mới</button>
+      </aside>
+      <section class="md:col-span-8 lg:col-span-9 space-y-3 min-w-0">
+        <div class="flex items-center justify-between px-1">
+          <h3 id="savedViewTitle" class="font-extrabold text-lg">Tất cả</h3>
+          <select id="savedFilterType" onchange="renderSavedPage()" class="bg-[#242526] border border-white/10 rounded-xl px-3 py-1.5 text-xs font-semibold outline-none">
+            <option value="all">Tất cả định dạng</option>
+            <option value="media">Chỉ bài có ảnh</option>
+            <option value="text">Chỉ văn bản</option>
+          </select>
+        </div>
+        <div id="savedItemsBody" class="space-y-3"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- GROUPS HUB PAGE -->
+  <div id="groupsLayout" class="hidden w-full max-w-7xl mx-auto px-3 sm:px-4 py-4">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+      <aside id="groupsAside" class="md:col-span-4 lg:col-span-3 glass-card p-4 space-y-3 md:sticky md:top-20">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-extrabold">Nhóm</h2>
+          <button type="button" onclick="openGroupsHubSettings()" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 hover:text-white" title="Cài đặt thông báo & quản lý nhóm"><i class="fas fa-cog text-xs"></i></button>
+        </div>
+        <div class="relative">
+          <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+          <input id="groupsSearchInp" type="text" placeholder="Tìm kiếm nhóm" oninput="renderGroupsPage()" class="w-full bg-[#242526] border border-white/10 rounded-full pl-8 pr-3 py-1.5 text-xs outline-none">
+        </div>
+        <div class="space-y-1 text-sm font-semibold">
+          <button type="button" onclick="setGroupsTab('feed')" data-gt="feed" class="gt-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-blue-600/20 text-blue-400"><i class="fas fa-newspaper w-5"></i> Bảng feed của bạn</button>
+          <button type="button" onclick="setGroupsTab('discover')" data-gt="discover" class="gt-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/5 text-gray-300"><i class="fas fa-compass w-5"></i> Khám phá</button>
+          <button type="button" onclick="setGroupsTab('mine')" data-gt="mine" class="gt-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-white/5 text-gray-300"><i class="fas fa-users w-5"></i> Nhóm của bạn</button>
+        </div>
+        <button type="button" onclick="openCreateCommunityModal()" class="w-full py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 font-bold text-xs sm:text-sm">+ Tạo nhóm mới</button>
+        <div class="pt-2 border-t border-white/10 space-y-2">
+          <div class="text-xs font-bold text-gray-400">Nhóm do bạn quản lý</div>
+          <div id="groupsManagedList" class="space-y-1"></div>
+          <div class="text-xs font-bold text-gray-400 pt-2">Nhóm bạn đã tham gia</div>
+          <div id="groupsJoinedList" class="space-y-1"></div>
+        </div>
+      </aside>
+      <section id="groupsMainBody" class="md:col-span-8 lg:col-span-9 space-y-4 min-w-0"></section>
+    </div>
+  </div>
+
+  <!-- SETTINGS & PRIVACY PAGE -->
+  <div id="settingsLayout" class="hidden w-full max-w-6xl mx-auto px-3 sm:px-4 py-4">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+      <aside id="settingsAside" class="md:col-span-5 lg:col-span-4 glass-card p-4 space-y-3 md:sticky md:top-20 md:max-h-[82vh] md:overflow-y-auto no-scrollbar">
+        <div class="flex items-center gap-2.5">
+          <button type="button" onclick="openMenuPage()" class="md:hidden w-9 h-9 rounded-full bg-[#242526] hover:bg-white/10 flex items-center justify-center text-sm shrink-0"><i class="fas fa-chevron-left"></i></button>
+          <h2 class="text-xl font-extrabold flex-1 truncate">Cài đặt và quyền riêng tư</h2>
+        </div>
+        <div class="relative">
+          <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+          <input id="settingsSearchInp" type="text" placeholder="Tìm kiếm cài đặt" oninput="filterSettingsSidebar()" class="w-full bg-[#242526] border border-white/10 rounded-full pl-8 pr-3 py-2 text-xs outline-none">
+        </div>
+        <div class="p-3 rounded-xl bg-[#242526] border border-white/10 space-y-1.5">
+          <div class="text-xs font-extrabold">Trung tâm tài khoản S-Chat</div>
+          <div class="text-[11px] text-gray-400">Mật khẩu, bảo mật, thiết bị đăng nhập, xuất dữ liệu & xóa tài khoản.</div>
+          <button type="button" onclick="openAccountCenter('home')" class="block text-xs font-bold text-blue-400 hover:underline pt-0.5">Xem thêm trong Trung tâm tài khoản →</button>
+        </div>
+        <div id="settingsNavList" class="space-y-1 text-sm"></div>
+      </aside>
+      <section id="settingsRightBody" class="md:col-span-7 lg:col-span-8 space-y-4 min-w-0"></section>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN MESSENGER PAGE (/messages/) -->
+  <div id="messagesLayout" class="hidden w-full max-w-7xl mx-auto px-0 sm:px-4 py-0 sm:py-3 h-[calc(100dvh-58px)]">
+    <div id="messagesShell" class="glass-card h-full sm:rounded-2xl rounded-none overflow-hidden grid grid-cols-1 md:grid-cols-12 relative"></div>
+  </div>
+
+  <div id="litChatLayout" class="hidden w-full max-w-5xl mx-auto px-3 sm:px-4 py-4 pb-24 space-y-4"></div>
+
+  <!-- MOBILE MENU HUB -->
+  <div id="menuLayout" class="hidden w-full max-w-xl mx-auto px-3 py-4 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-2xl font-extrabold">Menu</h2>
+      <button onclick="openProfileModal()" class="w-9 h-9 rounded-full bg-[#242526] flex items-center justify-center text-gray-300"><i class="fas fa-cog"></i></button>
+    </div>
+    <button onclick="openProfilePage(me.uid)" class="w-full glass-card p-3.5 flex items-center justify-between text-left hover:bg-white/5">
+      <div class="flex items-center gap-3 min-w-0">
+        <div id="menuHubAvatar"></div>
+        <div class="min-w-0"><div id="menuHubName" class="font-bold text-base truncate"></div><div class="text-xs text-gray-400">Xem trang cá nhân của bạn</div></div>
+      </div>
+      <i class="fas fa-chevron-right text-xs text-gray-400"></i>
+    </button>
+    <div class="grid grid-cols-2 gap-2.5">
+      <button onclick="triggerPwaInstall()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-download text-blue-400 text-lg"></i><div class="font-bold text-sm pwa-trigger-lbl">Cài đặt App</div></button>
+      <button onclick="openSettingsPage('notifs')" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-bell text-amber-400 text-lg"></i><div class="font-bold text-sm">Chuông & Thông báo</div></button>
+      <button onclick="openSavedPage()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-bookmark text-amber-400 text-lg"></i><div class="font-bold text-sm">Đã lưu</div></button>
+      <button onclick="openRadarPage()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-satellite-dish text-emerald-400 text-lg"></i><div class="font-bold text-sm">Rada bạn gần</div></button>
+      <button onclick="msgPageKey=null;openMessagesPage()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-comment-dots text-blue-400 text-lg"></i><div class="font-bold text-sm">Tin nhắn</div></button>
+      <button onclick="openGroupModal()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-users text-sky-400 text-lg"></i><div class="font-bold text-sm">Tạo nhóm chat</div></button>
+      <button onclick="openStoryModal()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-plus-circle text-amber-400 text-lg"></i><div class="font-bold text-sm">Tạo Story 24h</div></button>
+      <button onclick="openDatingPage()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-heart text-rose-400 text-lg"></i><div class="font-bold text-sm">Hẹn hò</div></button>
+      <button onclick="toggleTheme()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-adjust text-sky-400 text-lg"></i><div class="font-bold text-sm">Sáng / Tối</div></button>
+      <button onclick="openAppThemeColorModal()" class="glass-card p-3.5 text-left space-y-1.5 hover:bg-white/5"><i class="fas fa-palette text-blue-400 text-lg"></i><div class="font-bold text-sm">Đổi màu giao diện</div></button>
+    </div>
+    <button onclick="openLitChatPage()" class="w-full p-3.5 rounded-2xl bg-gradient-to-r from-violet-600/25 to-fuchsia-600/25 border border-violet-500/40 flex items-center justify-between text-left hover:brightness-110 transition">
+      <div class="flex items-center gap-3"><span class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white flex items-center justify-center text-lg shadow"><i class="fas fa-headset"></i></span><div><div class="font-extrabold text-sm">LitChat · Phòng nói chuyện</div><div class="text-[11px] text-gray-300">Ghép đôi 2p · Gọi 7p · Xem chung · Mini-game</div></div></div>
+      <i class="fas fa-chevron-right text-xs text-violet-300"></i>
+    </button>
+    <button onclick="openStoryArchiveModal()" class="w-full glass-card p-3.5 flex items-center justify-between text-sm font-semibold hover:bg-white/5"><span><i class="fas fa-archive text-blue-400 mr-2.5"></i> Kho lưu trữ tin (Story)</span><i class="fas fa-chevron-right text-xs text-gray-400"></i></button>
+    <button onclick="openGroupsPage()" class="w-full glass-card p-3.5 flex items-center justify-between text-sm font-semibold hover:bg-white/5"><span><i class="fas fa-layer-group text-cyan-400 mr-2.5"></i> Nhóm của bạn</span><i class="fas fa-chevron-right text-xs text-gray-400"></i></button>
+    <button onclick="openSettingsPage('main')" class="w-full glass-card p-3.5 flex items-center justify-between text-sm font-semibold hover:bg-white/5"><span><i class="fas fa-cog text-gray-300 mr-2.5"></i> Cài đặt và quyền riêng tư</span><i class="fas fa-chevron-right text-xs text-gray-400"></i></button>
+    <button id="mobAdminMenuBtn" onclick="openAdminDashboardModal()" class="hidden w-full p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-between text-sm font-bold text-amber-300 hover:bg-amber-500/25"><span><i class="fas fa-shield-alt mr-2.5"></i> Quản trị & Báo cáo vi phạm</span><span id="mobAdminBadge" class="hidden px-2 py-0.5 rounded-full bg-red-500 text-white text-xs">0</span></button>
+    <button onclick="openReportModal()" class="w-full glass-card p-3.5 flex items-center justify-between text-sm font-semibold hover:bg-white/5"><span><i class="fas fa-exclamation-circle text-amber-400 mr-2.5"></i> Báo cáo sự cố / Gửi phản hồi</span><i class="fas fa-chevron-right text-xs text-gray-400"></i></button>
+    <button onclick="openProfileModal()" class="w-full glass-card p-3.5 flex items-center justify-between text-sm font-semibold hover:bg-white/5"><span><i class="fas fa-sliders-h text-gray-400 mr-2.5"></i> Chỉnh sửa hồ sơ & Avatar</span><i class="fas fa-chevron-right text-xs text-gray-400"></i></button>
+    <button onclick="logoutNow()" class="w-full py-3 rounded-xl bg-[#242526] hover:bg-red-500/20 text-red-400 font-bold text-sm border border-white/10">Đăng xuất</button>
+  </div>
+</div>
+
+<!-- MOBILE & TABLET BOTTOM BAR -->
+<nav id="mobileBottomNav" class="hidden lg:hidden u041-wrap">
+  <button class="u041-tab is-cur" data-mb="home" onclick="mbNav('home')"><i class="fas fa-home"></i><span>Trang chủ</span></button>
+  <button class="u041-tab" data-mb="radar" onclick="mbNav('radar')"><i class="fas fa-satellite-dish"></i><span>Rada</span></button>
+  <button class="u041-tab" data-mb="friends" onclick="mbNav('friends')"><i class="fas fa-user-friends"></i><span>Bạn bè</span><span id="mbFriendBadge" class="hidden absolute top-1.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">0</span></button>
+  <button class="u041-tab" data-mb="dating" onclick="mbNav('dating')"><i class="fas fa-heart"></i><span>Hẹn hò</span></button>
+  <button class="u041-tab" data-mb="notifs" onclick="mbNav('notifs')"><i class="fas fa-bell"></i><span>Thông báo</span><span id="mbNotifBadge" class="hidden absolute top-1.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">0</span></button>
+  <button class="u041-tab" data-mb="menu" onclick="mbNav('menu')"><div class="relative"><div id="mbMenuAv" class="w-5 h-5 rounded-full overflow-hidden"></div><span class="absolute -bottom-0.5 -right-1 w-3 h-3 rounded-full bg-[#242526] border border-white/20 text-[7px] flex items-center justify-center"><i class="fas fa-bars"></i></span></div><span>Menu</span></button>
+</nav>
+
+<div id="chatDock" class="hidden md:flex fixed bottom-24 lg:bottom-0 right-3 z-50 items-end justify-end gap-3 pointer-events-none"></div>
+
+<!-- MODALS -->
+<div id="profileModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <form id="profileForm" class="glass-card w-full max-w-lg p-4 sm:p-5 space-y-3 max-h-[90vh] overflow-y-auto no-scrollbar">
+    <div class="flex justify-between items-center"><h3 class="font-bold text-base sm:text-lg">Chỉnh sửa trang cá nhân</h3><button type="button" onclick="closeModal('profileModal')" class="text-gray-400 p-1"><i class="fas fa-times"></i></button></div>
+    <div id="cropperArea" class="hidden space-y-2.5 bg-[#242526] p-3 rounded-2xl border border-white/10">
+      <div class="u069-crop" id="cropBox"><img id="cropImg" class="u069-img" alt="Crop"><span class="u069-shade"></span><span class="u069-grid"></span><span class="u069-ring"></span></div>
+      <div class="flex items-center gap-2.5 px-1">
+        <i class="fas fa-search-minus text-xs text-gray-400"></i>
+        <input id="cropZoom" type="range" min="100" max="300" value="100" class="flex-1 accent-blue-500">
+        <i class="fas fa-search-plus text-xs text-gray-400"></i>
+        <button type="button" onclick="rotateCrop()" class="px-2.5 py-1.5 rounded-lg bg-white/10 text-xs shrink-0"><i class="fas fa-rotate-right"></i> 90°</button>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <div id="modalAvatarPreview"></div>
+      <label class="bg-[#242526] border border-white/10 text-xs font-semibold px-3 py-2 rounded-xl cursor-pointer">Chọn & cắt ảnh đại diện<input id="profileAvatarFile" type="file" accept="image/*" class="hidden"></label>
+    </div>
+    <input id="profileName" type="text" required maxlength="40" placeholder="Tên hiển thị" class="w-full bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+    <textarea id="profileBio" rows="3" maxlength="240" placeholder="Tiểu sử nhiều dòng..." class="w-full bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none resize-none"></textarea>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <input id="profileWork" type="text" maxlength="70" placeholder="Công việc (VD: Người sáng tạo nội dung số)" class="bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+      <input id="profileSchool" type="text" maxlength="80" placeholder="Học vấn (VD: Trường THPT / Đại học...)" class="bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+      <input id="profileHometown" type="text" maxlength="60" placeholder="Nơi ở / Quê quán (VD: Sống ở Sơn Hà)" class="bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+      <input id="profileBirthday" type="text" maxlength="40" placeholder="Ngày sinh (VD: 14 tháng 9)" class="bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+      <input id="profileRelation" type="text" maxlength="50" placeholder="Tình trạng (VD: Độc thân)" class="bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+      <input id="profileGender" type="text" maxlength="20" placeholder="Giới tính (VD: Nam)" class="bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+    </div>
+    <input id="profileLang" type="text" maxlength="50" placeholder="Ngôn ngữ (VD: Tiếng Việt)" class="w-full bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+    <input id="profileMusic" type="text" maxlength="70" placeholder="🎵 Bài hát yêu thích (VD: Viết Tiếp Câu Chuyện Hòa Bình)" class="w-full bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+    <div class="flex justify-end gap-2 pt-1"><button type="button" onclick="closeModal('profileModal')" class="px-4 py-2 rounded-xl text-sm text-gray-300">Hủy</button><button type="submit" class="bg-blue-600 px-5 py-2 rounded-xl text-sm font-semibold text-white">Lưu</button></div>
+  </form>
+</div>
+
+<div id="highlightModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <form id="highlightForm" class="glass-card w-full max-w-md p-5 space-y-4">
+    <div class="flex justify-between items-center"><h3 class="font-bold text-lg">Thêm tin nổi bật</h3><button type="button" onclick="closeModal('highlightModal')" class="text-gray-400"><i class="fas fa-times"></i></button></div>
+    <input id="hlFile" type="file" accept="image/*" required class="w-full text-sm text-gray-300">
+    <input id="hlTitle" type="text" required maxlength="30" placeholder="Tiêu đề (VD: DJI FLYCAM...)" class="w-full bg-[#242526] border border-white/10 rounded-xl px-4 py-2.5 text-sm outline-none">
+    <div class="flex justify-end gap-2"><button type="button" onclick="closeModal('highlightModal')" class="px-4 py-2 rounded-xl text-sm text-gray-300">Hủy</button><button id="hlSubmit" type="submit" class="bg-blue-600 px-5 py-2 rounded-xl text-sm font-semibold text-white">Thêm</button></div>
+  </form>
+</div>
+
+<div id="storyModal" class="hidden fixed inset-0 z-[95] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+  <form id="storyForm" class="glass-card w-full max-w-lg p-4 sm:p-5 space-y-4 max-h-[92vh] overflow-y-auto no-scrollbar">
+    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+      <div class="flex items-center gap-2">
+        <button id="storyBackBtn" type="button" onclick="setStoryMode('pick')" class="hidden w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-arrow-left text-xs"></i></button>
+        <h3 class="font-extrabold text-base sm:text-lg">Tạo tin</h3>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="cycleStoryPrivacy()" class="text-xs px-3 py-1.5 rounded-full bg-[#242526] border border-white/10 text-gray-200 flex items-center gap-1.5"><i class="fas fa-cog text-gray-400"></i> <span id="storyPrivLbl">🌐 Công khai</span></button>
+        <button type="button" onclick="closeModal('storyModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-times text-xs"></i></button>
+      </div>
+    </div>
+    <div id="storyPickCards" class="grid grid-cols-2 gap-3 py-2">
+      <label class="cursor-pointer h-56 rounded-2xl bg-gradient-to-br from-blue-600 to-sky-500 p-4 flex flex-col items-center justify-center gap-3 text-white font-bold text-sm text-center hover:scale-[1.02] transition shadow-xl">
+        <span class="w-12 h-12 rounded-full bg-black/30 flex items-center justify-center text-lg"><i class="fas fa-images"></i></span>
+        <span>Tạo tin ảnh / video<span class="block text-[11px] font-normal opacity-85 mt-0.5">(Video tối đa 20 giây)</span></span>
+        <input id="storyFile" type="file" accept="image/*,video/*" class="hidden">
+      </label>
+      <button type="button" onclick="setStoryMode('text')" class="h-56 rounded-2xl bg-gradient-to-br from-slate-700 to-slate-900 p-4 flex flex-col items-center justify-center gap-3 text-white font-bold text-sm text-center hover:scale-[1.02] transition shadow-xl border border-white/15">
+        <span class="w-12 h-12 rounded-full bg-black/30 flex items-center justify-center text-lg font-serif">Aa</span>
+        <span>Tạo tin dạng văn bản</span>
+      </button>
+    </div>
+    <div id="storyEditor" class="hidden space-y-3">
+      <div id="storyPreviewBox" class="w-full max-w-[260px] mx-auto aspect-[9/16] rounded-2xl overflow-hidden bg-black flex items-center justify-center p-4 text-center relative border border-white/15">
+        <img id="storyPreviewImg" class="hidden w-full h-full object-contain">
+        <video id="storyPreviewVid" class="hidden w-full h-full object-contain" playsinline muted loop autoplay></video>
+        <div id="storyPreviewTxt" class="text-white font-bold text-lg break-words">Bắt đầu nhập...</div>
+      </div>
+      <div id="storyBgPicker" class="hidden flex items-center justify-center gap-2"></div>
+      <textarea id="storyCaption" rows="2" maxlength="200" placeholder="Bắt đầu nhập nội dung tin..." class="w-full bg-[#242526] border border-white/10 rounded-xl px-4 py-2.5 text-sm outline-none resize-none"></textarea>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="setStoryMode('pick')" class="px-4 py-2 rounded-xl text-sm bg-[#242526] text-gray-300">Bỏ</button>
+        <button id="storySubmit" type="submit" class="bg-blue-600 hover:bg-blue-500 px-5 py-2 rounded-xl text-sm font-bold text-white">Chia sẻ lên tin</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<div id="editPostModal" class="hidden fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <form id="editPostForm" class="glass-card w-full max-w-lg p-4 sm:p-5 space-y-3">
+    <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+      <span class="w-8"></span>
+      <h3 class="font-bold text-base">Chỉnh sửa bài viết</h3>
+      <button type="button" onclick="closeModal('editPostModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-times text-xs"></i></button>
+    </div>
+    <div class="flex items-center gap-2.5">
+      <div id="epAvatar"></div>
+      <div class="space-y-1">
+        <div id="epName" class="font-bold text-sm"></div>
+        <div class="flex flex-wrap gap-1.5">
+          <select id="epPrivacy" class="bg-[#242526] border border-white/10 rounded-lg px-2 py-1 text-xs outline-none">
+            <option value="public">🌐 Công khai</option>
+            <option value="friends">👥 Bạn bè</option>
+            <option value="onlyme">🔒 Chỉ mình tôi</option>
+          </select>
+          <label class="u433-row bg-[#242526] border border-white/10 rounded-lg px-2.5 py-1 text-xs">
+            <input id="epAiFlag" type="checkbox" class="u433-in"><span class="u433-cb"><svg viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9.5"/></svg></span><span>🤖 Nhãn AI</span>
+          </label>
+        </div>
+      </div>
+    </div>
+    <textarea id="epText" rows="5" maxlength="3000" placeholder="Nội dung bài viết..." class="w-full bg-[#242526] border border-white/10 rounded-xl p-3 text-sm outline-none focus:border-blue-500 resize-none"></textarea>
+    <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">Lưu</button>
+  </form>
+</div>
+
+<div id="postPrivacyModal" class="hidden fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="glass-card w-full max-w-md p-4 sm:p-5 space-y-3">
+    <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+      <span class="w-8"></span>
+      <h3 id="ppTitle" class="font-bold text-base">Chọn đối tượng</h3>
+      <button type="button" onclick="closeModal('postPrivacyModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-times text-xs"></i></button>
+    </div>
+    <div id="ppDesc" class="text-xs text-gray-400"></div>
+    <div id="ppOptions" class="space-y-1.5"></div>
+    <button type="button" onclick="savePostPrivacyChoice()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">Lưu</button>
+  </div>
+</div>
+
+<div id="editHistoryModal" class="hidden fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="glass-card w-full max-w-md p-4 sm:p-5 space-y-3 max-h-[82vh] flex flex-col">
+    <div class="flex items-center justify-between border-b border-white/10 pb-2.5 shrink-0">
+      <span class="w-8"></span>
+      <h3 class="font-bold text-base">Lịch sử chỉnh sửa</h3>
+      <button type="button" onclick="closeModal('editHistoryModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-times text-xs"></i></button>
+    </div>
+    <div id="ehBody" class="space-y-3 overflow-y-auto no-scrollbar"></div>
+  </div>
+</div>
+
+<div id="storyViewer" class="hidden fixed inset-0 z-[96] bg-black flex h-[100dvh]">
+  <aside class="hidden md:flex w-80 shrink-0 bg-[#18191A] border-r border-white/10 flex-col h-full">
+    <div class="p-3.5 border-b border-white/10 flex items-center gap-3">
+      <button type="button" onclick="closeStoryViewer()" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"><i class="fas fa-times"></i></button>
+      <span class="text-xl font-extrabold text-white">Tin</span>
+    </div>
+    <div class="p-3.5 space-y-4 overflow-y-auto no-scrollbar flex-1">
+      <div class="space-y-2">
+        <div class="text-sm font-bold text-gray-200">Tin của bạn</div>
+        <button type="button" onclick="closeStoryViewer();openStoryModal()" class="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-white/5 text-left">
+          <div class="w-12 h-12 rounded-full bg-[#242526] flex items-center justify-center text-sky-400 text-lg shrink-0"><i class="fas fa-plus"></i></div>
+          <div class="min-w-0"><div class="text-sm font-bold text-white">Tạo tin</div><div class="text-xs text-gray-400 truncate">Chia sẻ ảnh hoặc viết gì đó</div></div>
+        </button>
+      </div>
+      <div class="space-y-1.5">
+        <div class="text-sm font-bold text-gray-200">Tất cả tin</div>
+        <div id="svSideList" class="space-y-1"></div>
+      </div>
+    </div>
+  </aside>
+  <section class="flex-1 flex flex-col items-center justify-between p-2 sm:p-4 relative h-full min-w-0 bg-black">
+    <button type="button" onclick="closeStoryViewer()" class="md:hidden absolute top-3 right-3 z-30 w-9 h-9 rounded-full bg-white/15 text-white flex items-center justify-center"><i class="fas fa-times"></i></button>
+    <button type="button" onclick="closeStoryViewer()" class="hidden md:flex absolute top-4 right-4 z-30 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center"><i class="fas fa-times"></i></button>
+    <div class="flex-1 w-full flex items-center justify-center gap-3 min-h-0">
+      <button id="svPrevBtn" type="button" onclick="svGoPrev()" class="hidden sm:flex w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center shrink-0"><i class="fas fa-chevron-left"></i></button>
+      <div class="w-full max-w-[390px] h-full max-h-[calc(100dvh-90px)] aspect-[9/16] rounded-2xl overflow-hidden bg-[#18191B] relative flex flex-col justify-between shadow-2xl border border-white/10">
+        <div id="svBody" class="absolute inset-0 bg-black flex items-center justify-center"></div>
+        <div class="absolute inset-y-16 inset-x-0 z-10 grid grid-cols-2 md:hidden"><div onclick="svGoPrev()"></div><div onclick="svGoNext()"></div></div>
+        <div class="relative z-20 p-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent space-y-2.5">
+          <div id="svProgress" class="flex gap-1"></div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" id="svAuthorBtn">
+              <div id="svAvatar"></div>
+              <div class="min-w-0 flex items-center gap-1.5"><span id="svName" class="text-sm font-bold text-white truncate"></span><span id="svTime" class="text-xs text-gray-300 shrink-0"></span></div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="svPauseBtn" type="button" onclick="svTogglePause()" class="w-8 h-8 rounded-full hover:bg-white/15 text-white flex items-center justify-center text-xs"><i class="fas fa-pause"></i></button>
+              <button id="svDelBtn" type="button" class="hidden w-8 h-8 rounded-full hover:bg-red-500/30 text-red-400 flex items-center justify-center text-xs" title="Xóa tin"><i class="fas fa-trash"></i></button>
+            </div>
+          </div>
+        </div>
+        <div id="svCaption" class="relative z-20 p-4 pt-8 bg-gradient-to-t from-black/85 via-black/40 to-transparent text-sm text-center text-white font-medium"></div>
+      </div>
+      <button id="svNextBtn" type="button" onclick="svGoNext()" class="hidden sm:flex w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center shrink-0"><i class="fas fa-chevron-right"></i></button>
+    </div>
+    <div id="svReactBar" class="w-full max-w-[540px] flex items-center gap-2 pt-2.5 shrink-0 overflow-x-auto no-scrollbar">
+      <form id="svReplyForm" class="flex-1 flex items-center bg-[#242526] border border-white/15 rounded-full px-3.5 py-1.5 gap-2 min-w-[175px] shrink-0">
+        <input id="svReplyInput" type="text" maxlength="500" placeholder="Gửi tin nhắn..." class="w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder-gray-400">
+        <button type="submit" class="text-sky-400 hover:text-sky-300 text-sm shrink-0"><i class="fas fa-paper-plane"></i></button>
+      </form>
+      <div id="svEmojiRow" class="flex items-center gap-1 shrink-0 overflow-x-auto no-scrollbar"></div>
+    </div>
+  </section>
+</div>
+
+<div id="groupModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <form id="groupForm" class="glass-card w-full max-w-md p-5 space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar">
+    <div class="flex justify-between items-center"><h3 class="font-bold text-lg">Tạo nhóm chat</h3><button type="button" onclick="closeModal('groupModal')" class="text-gray-400"><i class="fas fa-times"></i></button></div>
+    <div class="flex items-center gap-3">
+      <div id="groupAvatarPreview" class="group-avatar w-14 h-14 text-lg">G</div>
+      <label class="bg-[#242526] border border-white/10 text-xs font-semibold px-3 py-2 rounded-xl cursor-pointer">Ảnh nhóm<input id="groupAvatarFile" type="file" accept="image/*" class="hidden"></label>
+    </div>
+    <input id="groupName" type="text" required maxlength="60" placeholder="Tên nhóm (VD: Hội bạn thân)" class="w-full bg-[#242526] border border-white/10 rounded-xl px-4 py-2.5 text-sm outline-none">
+    <div>
+      <div class="text-xs text-gray-400 mb-2">Chọn thành viên (<span id="groupMemberCount">0</span>)</div>
+      <div id="groupMembers" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto no-scrollbar p-1"></div>
+    </div>
+    <div class="flex justify-end gap-2"><button type="button" onclick="closeModal('groupModal')" class="px-4 py-2 rounded-xl text-sm text-gray-300">Hủy</button><button type="submit" class="bg-blue-600 px-5 py-2 rounded-xl text-sm font-semibold text-white">Tạo nhóm</button></div>
+  </form>
+</div>
+
+<div id="forwardModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="glass-card w-full max-w-sm p-5 space-y-3">
+    <div class="flex justify-between items-center"><h3 class="font-bold text-lg">Chuyển tiếp tới...</h3><button onclick="closeModal('forwardModal')" class="text-gray-400"><i class="fas fa-times"></i></button></div>
+    <input id="forwardSearch" type="text" placeholder="Tìm tên bạn bè hoặc nhóm..." class="w-full bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none">
+    <div id="forwardList" class="space-y-1 max-h-64 overflow-y-auto no-scrollbar"></div>
+  </div>
+</div>
+
+<div id="peekBackdrop" class="hidden fixed inset-0 z-[90] bg-black/50 backdrop-blur-md flex items-center justify-center p-3" onclick="closePeek()">
+  <div class="glass-card w-full max-w-xs p-4 space-y-3" onclick="event.stopPropagation()">
+    <div class="flex items-center gap-3 border-b border-white/10 pb-2.5"><div id="peekAv"></div><div class="font-bold text-sm" id="peekName"></div></div>
+    <div id="peekMsgs" class="space-y-1.5 text-xs max-h-40 overflow-y-auto"></div>
+    <div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/10 text-xs font-semibold">
+      <button id="peekOpenBtn" class="py-2 rounded-xl bg-blue-600 text-white">Mở chat</button>
+      <button id="peekPinBtn" class="py-2 rounded-xl bg-[#242526]">Ghim</button>
+    </div>
+  </div>
+</div>
+
+<div id="callModal" class="hidden fixed inset-0 z-[130] bg-black/90 backdrop-blur flex items-center justify-center p-3">
+  <div class="glass-card w-full max-w-md p-5 text-center space-y-3 relative overflow-hidden">
+    <div id="callAvatar" class="flex justify-center"></div>
+    <div><div id="callPeerName" class="text-lg font-bold"></div><div id="callStatus" class="text-xs text-blue-400 mt-1">Đang đổ chuông...</div></div>
+    <div id="callVideoStage" class="hidden relative w-full h-64 bg-black rounded-2xl overflow-hidden border border-white/10">
+      <video id="callRemoteVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+      <video id="callVideoPreview" autoplay muted playsinline class="hidden absolute bottom-2.5 right-2.5 w-24 h-32 bg-[#18191B] rounded-xl object-cover border-2 border-white/30 shadow-xl"></video>
+    </div>
+    <audio id="callRemoteAudio" autoplay></audio>
+    <div class="flex justify-center gap-3 pt-2">
+      <button id="callMuteBtn" onclick="toggleCallMute()" class="w-12 h-12 rounded-full bg-[#242526] hover:bg-white/15 text-white" title="Tắt/Bật mic"><i class="fas fa-microphone"></i></button>
+      <button id="callCamBtn" onclick="toggleCallCam()" class="hidden w-12 h-12 rounded-full bg-[#242526] hover:bg-white/15 text-white" title="Tắt/Bật camera"><i class="fas fa-video"></i></button>
+      <button id="callFlipBtn" onclick="toggleCallFlip()" class="hidden w-12 h-12 rounded-full bg-[#242526] hover:bg-white/15 text-white" title="Đổi camera trước/sau"><i class="fas fa-sync-alt"></i></button>
+      <button onclick="endCall()" class="w-12 h-12 rounded-full bg-red-600 hover:bg-red-500 text-white" title="Kết thúc"><i class="fas fa-phone-slash"></i></button>
+    </div>
+  </div>
+</div>
+
+<div id="incomingCallModal" class="hidden fixed inset-0 z-[135] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="glass-card w-full max-w-xs p-6 text-center space-y-4 shadow-2xl" style="animation:popIn .2s var(--ux-spring)">
+    <div class="relative inline-flex justify-center">
+      <span class="absolute -inset-2 rounded-full bg-emerald-500/25 animate-ping"></span>
+      <div id="incCallAvatar" class="relative"></div>
+    </div>
+    <div>
+      <div id="incCallName" class="text-lg font-extrabold"></div>
+      <div id="incCallType" class="text-xs text-emerald-400 font-semibold mt-1">📞 Cuộc gọi đến...</div>
+    </div>
+    <div class="flex justify-center gap-6 pt-2">
+      <button type="button" onclick="rejectIncomingCall()" class="w-14 h-14 rounded-full bg-red-600 hover:bg-red-500 text-white text-lg shadow-lg flex items-center justify-center"><i class="fas fa-phone-slash"></i></button>
+      <button type="button" onclick="answerIncomingCall()" class="w-14 h-14 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-lg shadow-lg flex items-center justify-center animate-bounce"><i class="fas fa-phone"></i></button>
+    </div>
+  </div>
+</div>
+
+<div id="lightboxModal" class="hidden fixed inset-0 z-[200] bg-black/95 flex items-center justify-center lb-safe-wrap" onclick="closeModal('lightboxModal')">
+  <button type="button" aria-label="Đóng" class="lb-close-btn w-10 h-10 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-white flex items-center justify-center text-lg backdrop-blur-md z-20"><i class="fas fa-times"></i></button>
+  <button id="lbPrev" type="button" onclick="event.stopPropagation();stepLightbox(-1)" class="hidden absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg z-20"><i class="fas fa-chevron-left"></i></button>
+  <img id="lightboxImg" class="lb-safe-img rounded-xl object-contain" onclick="event.stopPropagation()">
+  <button id="lbNext" type="button" onclick="event.stopPropagation();stepLightbox(1)" class="hidden absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg z-20"><i class="fas fa-chevron-right"></i></button>
+</div>
+
+<div id="createPostModal" class="hidden fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3" onclick="if(event.target===this)closeModal('createPostModal')">
+  <div class="glass-card w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+    <div class="p-3.5 border-b border-white/10 flex items-center justify-between shrink-0">
+      <button id="cpBackBtn" type="button" onclick="toggleCpAddPanel(false)" class="hidden w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-arrow-left text-xs"></i></button>
+      <span id="cpTitleSpacer" class="w-8"></span>
+      <h3 id="cpModalTitle" class="font-extrabold text-base">Tạo bài viết</h3>
+      <button type="button" onclick="closeModal('createPostModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-times text-xs"></i></button>
+    </div>
+    <form id="createPostForm" class="p-4 space-y-3 overflow-y-auto no-scrollbar">
+      <div class="flex items-center gap-2.5">
+        <div id="cpAvatar" class="shrink-0"></div>
+        <div class="space-y-1 min-w-0">
+          <div id="cpName" class="font-bold text-sm truncate"></div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select id="postPrivacySelect">
+              <option value="public">🌐 Công khai</option>
+              <option value="friends">👥 Bạn bè</option>
+              <option value="onlyme">🔒 Chỉ mình tôi</option>
+            </select>
+            <button id="cpAiBtn" type="button" onclick="toggleCpAi()" class="u130-btn text-[11px] py-1"><input id="postAiFlag" type="checkbox" class="hidden"><span id="cpAiLbl">🤖 Nhãn AI đang tắt</span></button>
+          </div>
+        </div>
+      </div>
+      <div id="cpTextWrap" class="rounded-2xl transition-all relative">
+        <textarea id="postInput" rows="4" maxlength="3000" placeholder="Bạn đang nghĩ gì thế?" class="w-full bg-transparent text-sm sm:text-base outline-none resize-none placeholder-gray-400 p-2"></textarea>
+        <div class="flex items-center justify-between pt-1">
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="$('cpBgSwatches').classList.toggle('hidden')" class="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-600 to-sky-400 text-white font-extrabold text-xs flex items-center justify-center shadow" title="Phông nền chữ">Aa</button>
+            <div id="cpBgSwatches" class="hidden flex items-center gap-1"></div>
+          </div>
+          <button id="cpEmoBtn" type="button" class="text-gray-400 hover:text-amber-400 text-lg px-1"><i class="far fa-smile"></i></button>
+        </div>
+      </div>
+      <div id="postPreviewWrap" class="hidden">
+        <div id="postPreviewGrid" class="grid grid-cols-2 gap-2"></div>
+        <button type="button" onclick="clearPostPhoto()" class="mt-2 text-xs text-red-400 hover:underline"><i class="fas fa-times"></i> Xóa ảnh</button>
+      </div>
+      <div id="composerFeelingBadge" class="hidden flex items-center justify-between text-xs bg-[#242526] border border-white/10 px-3 py-1.5 rounded-xl"><span id="composerFeelingText" class="text-blue-300 font-medium truncate"></span><button type="button" onclick="clearFeeling()" class="text-gray-400 hover:text-white ml-2">✕</button></div>
+      <div id="composerTagBadge" class="hidden flex items-center justify-between text-xs bg-[#242526] border border-white/10 px-3 py-1.5 rounded-xl"><span id="composerTagText" class="text-sky-300 font-medium truncate"></span><button type="button" onclick="clearPostTags()" class="text-gray-400 hover:text-white ml-2">✕</button></div>
+      <div id="composerCheckinBadge" class="hidden flex items-center justify-between text-xs bg-[#242526] border border-white/10 px-3 py-1.5 rounded-xl"><span id="composerCheckinText" class="text-rose-300 font-medium truncate"></span><button type="button" onclick="clearCheckin()" class="text-gray-400 hover:text-white ml-2">✕</button></div>
+      <div id="composerMileBadge" class="hidden flex items-center justify-between text-xs bg-[#242526] border border-white/10 px-3 py-1.5 rounded-xl"><span id="composerMileText" class="text-amber-300 font-medium truncate"></span><button type="button" onclick="clearMilestone()" class="text-gray-400 hover:text-white ml-2">✕</button></div>
+      <div class="flex items-center justify-between p-3 rounded-xl border border-white/15 bg-[#242526]/70">
+        <span class="text-xs sm:text-sm font-bold">Thêm vào bài viết của bạn</span>
+        <div class="flex items-center gap-1">
+          <label class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-emerald-400 cursor-pointer" title="Ảnh/video"><i class="fas fa-images"></i><input id="postPhoto" type="file" accept="image/*" multiple class="hidden"></label>
+          <button type="button" onclick="openTagModal()" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-sky-400" title="Gắn thẻ"><i class="fas fa-user-tag"></i></button>
+          <button type="button" onclick="openFeelingModal()" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-amber-400" title="Cảm xúc/hoạt động"><i class="far fa-smile"></i></button>
+          <button type="button" onclick="pickPostCheckin()" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-rose-400" title="Check in"><i class="fas fa-location-dot"></i></button>
+          <button type="button" onclick="pickPostMilestone()" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-cyan-400" title="Cột mốc"><i class="fas fa-flag"></i></button>
+          <button type="button" onclick="toggleCpAddPanel(true)" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-gray-300" title="Xem thêm"><i class="fas fa-ellipsis-h"></i></button>
+        </div>
+      </div>
+      <button id="postBtn" type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">Đăng</button>
+    </form>
+    <div id="cpAddPanel" class="hidden p-4 grid grid-cols-2 gap-2.5 overflow-y-auto">
+      <label class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 cursor-pointer text-sm font-semibold"><i class="fas fa-images text-emerald-400 text-lg w-6 text-center"></i><span>Ảnh/video</span><input type="file" accept="image/*" multiple class="hidden" onchange="$('postPhoto').files=this.files;$('postPhoto').onchange({target:this});toggleCpAddPanel(false)"></label>
+      <button type="button" onclick="toggleCpAddPanel(false);openTagModal()" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold"><i class="fas fa-user-tag text-sky-400 text-lg w-6 text-center"></i><span>Gắn thẻ người khác</span></button>
+      <button type="button" onclick="toggleCpAddPanel(false);openFeelingModal()" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold"><i class="far fa-smile text-amber-400 text-lg w-6 text-center"></i><span>Cảm xúc/hoạt động</span></button>
+      <button type="button" onclick="toggleCpAddPanel(false);pickPostCheckin()" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold"><i class="fas fa-location-dot text-rose-400 text-lg w-6 text-center"></i><span>Check in</span></button>
+      <button type="button" onclick="toggleCpAddPanel(false);pickPostMilestone()" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold"><i class="fas fa-flag text-cyan-400 text-lg w-6 text-center"></i><span>Cột mốc</span></button>
+      <button type="button" onclick="toggleCpAddPanel(false);$('cpBgSwatches').classList.remove('hidden')" class="flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold"><span class="w-6 h-6 rounded-md bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center">Aa</span><span>Phông nền chữ</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="tagModal" class="hidden fixed inset-0 z-[92] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="glass-card w-full max-w-md overflow-hidden flex flex-col max-h-[80vh]">
+    <div class="p-3.5 border-b border-white/10 flex items-center justify-between">
+      <button type="button" onclick="closeModal('tagModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-arrow-left text-xs"></i></button>
+      <h3 class="font-bold text-base">Gắn thẻ người khác</h3>
+      <button type="button" onclick="closeModal('tagModal')" class="text-xs font-bold text-blue-400 px-2">Xong</button>
+    </div>
+    <div class="p-3"><input id="tagSearch" type="text" placeholder="Tìm kiếm bạn bè..." class="w-full bg-[#242526] border border-white/10 rounded-full px-4 py-2 text-xs sm:text-sm outline-none"></div>
+    <div id="tagList" class="p-2 overflow-y-auto no-scrollbar space-y-1 flex-1"></div>
+  </div>
+</div>
+
+<div id="feelingModal" class="hidden fixed inset-0 z-[92] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="glass-card w-full max-w-md overflow-hidden flex flex-col max-h-[82vh]">
+    <div class="p-3.5 border-b border-white/10 flex items-center justify-between">
+      <button type="button" onclick="closeModal('feelingModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-arrow-left text-xs"></i></button>
+      <h3 class="font-bold text-base">Bạn đang cảm thấy thế nào?</h3>
+      <span class="w-8"></span>
+    </div>
+    <div class="px-4 pt-2 border-b border-white/10 flex gap-4 text-sm font-semibold">
+      <button type="button" id="feelTabF" onclick="setFeelTab('feeling')" class="pb-2 border-b-2 border-blue-500 text-blue-400">Cảm xúc</button>
+      <button type="button" id="feelTabA" onclick="setFeelTab('activity')" class="pb-2 border-b-2 border-transparent text-gray-400">Hoạt động</button>
+    </div>
+    <div class="p-3"><input id="feelSearch" type="text" placeholder="Tìm kiếm..." class="w-full bg-[#242526] border border-white/10 rounded-full px-4 py-2 text-xs sm:text-sm outline-none focus:border-blue-500"></div>
+    <div id="feelGrid" class="px-3 pb-4 grid grid-cols-2 gap-1.5 overflow-y-auto no-scrollbar"></div>
+  </div>
+</div>
+
+<div id="shareModal" class="hidden fixed inset-0 z-[92] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="glass-card w-full max-w-md overflow-hidden flex flex-col max-h-[88vh]">
+    <div class="p-3.5 border-b border-white/10 flex items-center justify-between">
+      <span class="w-8"></span><h3 class="font-bold text-base">Chia sẻ</h3>
+      <button type="button" onclick="closeModal('shareModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-times text-xs"></i></button>
+    </div>
+    <div class="p-4 space-y-4 overflow-y-auto no-scrollbar">
+      <div class="flex items-center gap-2.5"><div id="shareMyAv"></div><div><div id="shareMyName" class="font-bold text-sm"></div><span class="text-[11px] bg-[#242526] px-2 py-0.5 rounded-md text-gray-300">🌐 Công khai</span></div></div>
+      <textarea id="shareNote" rows="2" maxlength="1000" placeholder="Hãy nói gì đó về nội dung này..." class="w-full bg-[#242526] border border-white/10 rounded-xl p-3 text-sm outline-none focus:border-blue-500 resize-none"></textarea>
+      <div class="flex justify-end"><button type="button" onclick="shareNowToFeed()" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold px-5 py-2 rounded-xl">Chia sẻ ngay</button></div>
+      <div class="border-t border-white/10 pt-3 space-y-2.5"><div class="font-bold text-sm">Gửi qua Tin nhắn</div><div id="shareQuickPeers" class="flex gap-3 overflow-x-auto no-scrollbar pb-1"></div></div>
+      <div class="border-t border-white/10 pt-3 space-y-2.5">
+        <div class="font-bold text-sm">Chia sẻ lên</div>
+        <div class="grid grid-cols-4 gap-2 text-center text-[11px]">
+          <button type="button" onclick="openSendToModal()" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/5"><span class="w-11 h-11 rounded-full bg-[#242526] flex items-center justify-center text-lg text-blue-400"><i class="fas fa-comment-dots"></i></span><span>Tin nhắn</span></button>
+          <button type="button" onclick="shareToStory()" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/5"><span class="w-11 h-11 rounded-full bg-[#242526] flex items-center justify-center text-lg text-emerald-400"><i class="fas fa-book-open"></i></span><span>Tin của bạn</span></button>
+          <button type="button" onclick="copyPostLink()" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/5"><span class="w-11 h-11 rounded-full bg-[#242526] flex items-center justify-center text-lg text-sky-400"><i class="fas fa-link"></i></span><span>Sao chép link</span></button>
+          <button type="button" onclick="openSendToModal('groups')" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-white/5"><span class="w-11 h-11 rounded-full bg-[#242526] flex items-center justify-center text-lg text-cyan-400"><i class="fas fa-users"></i></span><span>Nhóm chat</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="sendToModal" class="hidden fixed inset-0 z-[94] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+  <div class="glass-card w-full max-w-md overflow-hidden flex flex-col max-h-[85vh]">
+    <div class="p-3.5 border-b border-white/10 flex items-center justify-between">
+      <button type="button" onclick="closeModal('sendToModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-arrow-left text-xs"></i></button>
+      <h3 id="sendToTitle" class="font-bold text-base">Gửi đến</h3>
+      <button type="button" onclick="closeModal('sendToModal');closeModal('shareModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-times text-xs"></i></button>
+    </div>
+    <div class="p-3 border-b border-white/10"><input id="sendToSearch" type="text" placeholder="Tìm kiếm người và nhóm..." class="w-full bg-[#242526] border border-white/10 rounded-full px-4 py-2 text-xs sm:text-sm outline-none"></div>
+    <div id="sendToList" class="p-2 overflow-y-auto no-scrollbar space-y-1 flex-1"></div>
+    <div class="p-3 border-t border-white/10 space-y-2.5 bg-[#18191B]">
+      <input id="sendToMsg" type="text" placeholder="Thêm tin nhắn tại đây (không bắt buộc)..." class="w-full bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-xs sm:text-sm outline-none">
+      <button type="button" onclick="submitSendTo()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm flex items-center justify-center gap-2"><i class="fas fa-paper-plane"></i> Gửi</button>
+    </div>
+  </div>
+</div>
+
+<div id="mobileChatModal" class="hidden fixed inset-0 z-[92] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3" onclick="if(event.target===this)closeModal('mobileChatModal')">
+  <div class="glass-card w-full sm:max-w-md rounded-b-none sm:rounded-2xl max-h-[82vh] flex flex-col overflow-hidden">
+    <div class="p-3.5 border-b border-white/10 flex items-center justify-between">
+      <h3 class="font-extrabold text-base">Đoạn chat</h3>
+      <div class="flex items-center gap-2">
+        <button onclick="closeModal('mobileChatModal');openGroupModal()" class="text-xs px-2.5 py-1 rounded-lg bg-blue-600/20 text-blue-300 font-semibold">+ Nhóm</button>
+        <button onclick="closeModal('mobileChatModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-times text-xs"></i></button>
+      </div>
+    </div>
+    <div id="mobileChatList" class="p-2 overflow-y-auto no-scrollbar space-y-1 flex-1"></div>
+  </div>
+</div>
+
+<div id="postViewModal" class="hidden fixed inset-0 z-[93] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4" onclick="if(event.target===this)closePostView()">
+  <div class="glass-card w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl" style="animation:popIn .18s var(--ux-spring)">
+    <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between shrink-0">
+      <span id="pvSpacer" class="w-9"></span>
+      <button id="pvBackBtn" type="button" onclick="backPostView()" class="hidden w-9 h-9 rounded-full bg-[#242526] hover:bg-white/15 text-gray-200 flex items-center justify-center shrink-0" title="Quay lại bài trước"><i class="fas fa-chevron-left text-xs"></i></button>
+      <h3 id="pvTitle" class="font-extrabold text-sm sm:text-base truncate text-center px-2">Bài viết</h3>
+      <button type="button" onclick="closePostView()" class="w-9 h-9 rounded-full bg-[#242526] hover:bg-white/15 text-gray-200 flex items-center justify-center shrink-0"><i class="fas fa-times"></i></button>
+    </div>
+    <div id="postViewSlot" class="overflow-y-auto no-scrollbar flex-1 p-1 sm:p-2"></div>
+  </div>
+</div>
+
+<!-- REPORT / FEEDBACK MODAL -->
+<div id="reportModal" class="hidden fixed inset-0 z-[102] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3" onclick="if(event.target===this)attemptCloseReport()">
+  <div class="glass-card w-full max-w-lg overflow-hidden shadow-2xl">
+    <div id="repStep1">
+      <div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
+        <span class="w-8"></span>
+        <h3 class="font-extrabold text-base sm:text-lg">Đóng góp ý kiến cho S-Chat Social</h3>
+        <button type="button" onclick="attemptCloseReport()" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-4 sm:p-5 space-y-3 text-sm">
+        <div class="font-bold text-base">Thêm toàn bộ nhật ký và dữ liệu chẩn đoán vào báo cáo?</div>
+        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">Thông tin liên quan (về thiết bị, tài khoản của bạn và trình duyệt) sẽ tự động được đưa vào báo cáo gửi tới quản trị viên để chúng tôi hiểu rõ và giải quyết vấn đề.</p>
+        <p class="text-xs text-gray-400">Ở bước tiếp theo, bạn có thể đính kèm ảnh chụp màn hình hoặc dán trực tiếp ảnh (Ctrl+V) để mô tả lỗi rõ hơn.</p>
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" onclick="startReportCapture(false)" class="px-4 py-2 rounded-lg hover:bg-white/5 text-blue-400 font-bold text-sm">Không đưa vào</button>
+          <button type="button" onclick="startReportCapture(true)" class="px-5 py-2 rounded-lg bg-[#1877f2] hover:bg-[#166fe5] text-white font-bold text-sm">Thêm</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="repStep2" class="hidden">
+      <div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
+        <button type="button" onclick="showRepStep(1)" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-arrow-left text-xs"></i></button>
+        <h3 class="font-extrabold text-base sm:text-lg">Đang chụp ảnh màn hình...</h3>
+        <button type="button" onclick="attemptCloseReport()" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300">✕</button>
+      </div>
+      <div class="p-6 text-center space-y-4">
+        <div class="w-12 h-12 rounded-full bg-[#242526] mx-auto flex items-center justify-center text-lg text-gray-300"><i class="fas fa-camera"></i></div>
+        <p class="text-xs sm:text-sm text-gray-300">Chúng tôi đang ghi nhận trạng thái màn hình hiện tại để giúp xử lý lỗi. Hãy đảm bảo ảnh đính kèm hiển thị vấn đề bạn muốn báo cáo.</p>
+      </div>
+      <div class="h-1.5 bg-white/10 overflow-hidden"><div id="repCapBar" class="h-full w-0 bg-[#1877f2] transition-all duration-700"></div></div>
+    </div>
+
+    <form id="repStep3" class="hidden" novalidate>
+      <div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
+        <button type="button" onclick="showRepStep(1)" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300"><i class="fas fa-arrow-left text-xs"></i></button>
+        <h3 class="font-extrabold text-base sm:text-lg">Chi tiết báo cáo</h3>
+        <button type="button" onclick="attemptCloseReport()" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300">✕</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <textarea id="repDetailTxt" rows="4" maxlength="3000" placeholder="Chi tiết sự cố hoặc góp ý của bạn..." class="w-full bg-[#242526] border border-white/15 rounded-xl p-3 text-sm outline-none focus:border-blue-500 resize-none"></textarea>
+        <div class="text-[11px] text-gray-400">Bạn cũng có thể dán trực tiếp file ảnh (Ctrl+V) vào đây hoặc chọn từ máy.</div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="captureStateNote()" class="px-3 py-2 rounded-lg bg-[#242526] hover:bg-white/10 border border-white/10 text-xs font-bold flex items-center gap-1.5"><i class="fas fa-expand"></i>Chụp ảnh màn hình</button>
+          <label class="px-3 py-2 rounded-lg bg-[#242526] hover:bg-white/10 border border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><i class="fas fa-images"></i> Thêm ảnh chụp màn hình<input id="repImgFile" type="file" accept="image/*" class="hidden"></label>
+        </div>
+        <div id="repThumbs" class="flex flex-wrap gap-2"></div>
+        <div class="p-3 rounded-xl bg-[#242526] border border-white/10 text-[11px] text-gray-400 leading-relaxed">
+          Phản hồi sẽ được gửi trực tiếp về email quản trị <b class="text-gray-200">phicao2kk@gmail.com</b> để hỗ trợ xử lý nhanh nhất.
+        </div>
+        <div class="flex justify-end pt-1">
+          <button id="repSubmitBtn" type="submit" class="px-5 py-2 rounded-lg bg-[#1877f2] hover:bg-[#166fe5] text-white font-bold text-sm">Gửi báo cáo</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- CONFIRM DISCARD REPORT -->
+<div id="reportDiscardModal" class="hidden fixed inset-0 z-[9010] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="glass-card w-full max-w-sm overflow-hidden shadow-2xl">
+    <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+      <span class="w-8"></span>
+      <h3 class="font-extrabold text-base">Bỏ phản hồi?</h3>
+      <button type="button" onclick="closeModal('reportDiscardModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300">✕</button>
+    </div>
+    <div class="p-4 space-y-4">
+      <p class="text-xs sm:text-sm text-gray-300">Nếu bỏ bây giờ, bạn sẽ không chia sẻ bất cứ ý kiến đóng góp nào với chúng tôi.</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('reportDiscardModal')" class="px-3.5 py-2 rounded-lg text-blue-400 font-bold text-xs sm:text-sm hover:bg-white/5">Tiếp tục chỉnh sửa</button>
+        <button type="button" onclick="forceCloseReport()" class="px-5 py-2 rounded-lg bg-[#1877f2] text-white font-bold text-xs sm:text-sm">Bỏ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- KEYBOARD SHORTCUTS MODAL -->
+<div id="shortcutsModal" class="hidden fixed inset-0 z-[102] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeModal('shortcutsModal')">
+  <div class="glass-card w-full max-w-sm p-5 space-y-3">
+    <div class="flex items-center justify-between"><h3 class="font-extrabold text-base">Phím tắt bàn phím</h3><button type="button" onclick="closeModal('shortcutsModal')" class="text-gray-400">✕</button></div>
+    <div class="space-y-2 text-xs">
+      <div class="flex items-center justify-between p-2 rounded-lg bg-[#242526]"><span>Báo cáo sự cố / Gửi phản hồi</span><kbd class="px-2 py-0.5 rounded bg-white/10 font-mono">Ctrl + B</kbd></div>
+      <div class="flex items-center justify-between p-2 rounded-lg bg-[#242526]"><span>Đóng hộp thoại / Menu</span><kbd class="px-2 py-0.5 rounded bg-white/10 font-mono">Esc</kbd></div>
+      <div class="flex items-center justify-between p-2 rounded-lg bg-[#242526]"><span>Quẹt thẻ Hẹn hò (Thích / Bỏ qua)</span><kbd class="px-2 py-0.5 rounded bg-white/10 font-mono">← / →</kbd></div>
+    </div>
+  </div>
+</div>
+
+<div id="webDialogModal" class="hidden fixed inset-0 z-[9000] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <form id="webDialogForm" class="glass-card w-full max-w-xs sm:max-w-sm p-5 space-y-4 shadow-2xl" style="animation:popIn .18s var(--ux-spring)">
+    <div class="flex items-start gap-3">
+      <div id="wdIcon" class="w-10 h-10 rounded-full flex items-center justify-center shrink-0"></div>
+      <div class="min-w-0 flex-1"><h3 id="wdTitle" class="font-bold text-base">Xác nhận</h3><p id="wdMsg" class="text-xs sm:text-sm text-gray-400 mt-1 break-words"></p></div>
+    </div>
+    <input id="wdInput" type="text" class="hidden w-full bg-[#242526] border border-white/10 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-blue-500">
+    <div class="flex justify-end gap-2 pt-1">
+      <button type="button" id="wdCancel" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#242526] hover:bg-white/10 text-gray-300">Hủy</button>
+      <button type="submit" id="wdOk" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white">Đồng ý</button>
+    </div>
+  </form>
+</div>
+
+<!-- REGISTER EMAIL OTP MODAL (#405 + #406) -->
+<div id="regOtpModal" class="hidden fixed inset-0 z-[108] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="glass-card w-full max-w-sm p-5 space-y-3 text-center u405-box is-sent shadow-2xl" style="animation:popIn .18s var(--ux-spring)">
+    <span id="regOtpPlane" class="u405-plane" aria-hidden="true"><svg viewBox="0 0 30 30"><path class="p1" d="M3 14.2 27 4l-7.6 21.6-5.4-6.2z"/><path class="p2" d="M14 19.4 27 4 11.2 17.6l1.6 6.4z"/></svg></span>
+    <div class="flex items-center justify-between border-b border-white/10 pb-2">
+      <button type="button" onclick="closeModal('regOtpModal')" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 text-xs"><i class="fas fa-arrow-left"></i></button>
+      <h3 class="font-extrabold text-base">Xác nhận Email</h3>
+      <span class="w-8"></span>
+    </div>
+    <svg class="u405-env" viewBox="0 0 72 60"><rect class="bk" x="6" y="16" width="60" height="40" rx="6"/><g class="letter"><rect class="lt" x="14" y="6" width="44" height="34" rx="4"/><path class="ln" d="M21 15h22M21 21h30M21 27h18"/></g><path class="fr" d="M6 22v28a6 6 0 0 0 6 6h48a6 6 0 0 0 6-6V22L38.6 40.6a4.5 4.5 0 0 1-5.2 0z"/><path class="fl" d="M8 17.5c-1.2-.9-.6-1.5.9-1.5h54.2c1.5 0 2.1.6.9 1.5L38.4 37a4 4 0 0 1-4.8 0z"/></svg>
+    <div class="text-sm font-bold">Nhập mã 6 số đã gửi về Gmail</div>
+    <div class="text-xs text-gray-400">Mã gửi tới <b id="regOtpTo" class="text-gray-200"></b></div>
+    <div id="regOtpWrap"></div>
+    <p id="regOtpErr" class="text-xs text-rose-400 font-semibold hidden"></p>
+    <button type="button" id="regOtpResendBtn" class="u405-re" disabled><span class="u405-ring"><svg viewBox="0 0 26 26"><circle class="tr" cx="13" cy="13" r="10"/><circle class="pr" cx="13" cy="13" r="10"/></svg><em>20</em><i></i></span><span class="u405-rl">Gửi lại mã</span></button>
+  </div>
+</div>
+
+<!-- ONBOARDING MODAL (Lần đầu vào hệ thống: Bổ sung thông tin + Tạo MK + Avatar/Địa chỉ/Trường học/Quê quán) -->
+<div id="onboardingModal" class="hidden fixed inset-0 z-[109] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+  <div class="glass-card w-full max-w-md p-5 space-y-4 my-auto shadow-2xl" style="animation:popIn .2s var(--ux-spring)">
+    <div class="text-center space-y-1 border-b border-white/10 pb-3">
+      <div id="obStepBadge" class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-600/20 text-blue-400">Bước hoàn tất hồ sơ</div>
+      <h3 id="obTitle" class="font-extrabold text-lg">Hoàn tất thông tin tài khoản</h3>
+      <p id="obSub" class="text-xs text-gray-400">Cập nhật thông tin để bạn bè dễ dàng nhận ra bạn.</p>
+    </div>
+
+    <!-- Step 1: Dành cho user Google / Mã Email lần đầu chưa có Ngày sinh, Giới tính, Mật khẩu -->
+    <form id="obBasicForm" class="hidden space-y-3" novalidate>
+      <div class="grid grid-cols-2 gap-2.5">
+        <input id="obLastName" type="text" maxlength="20" placeholder="Họ" class="reg-input" required>
+        <input id="obFirstName" type="text" maxlength="20" placeholder="Tên" class="reg-input" required>
+      </div>
+      <div class="space-y-1">
+        <div class="text-xs text-gray-400">Ngày sinh</div>
+        <div class="grid grid-cols-3 gap-2">
+          <select id="obDay" class="reg-select"></select>
+          <select id="obMonth" class="reg-select"></select>
+          <select id="obYear" class="reg-select"></select>
+        </div>
+      </div>
+      <div class="space-y-1">
+        <div class="text-xs text-gray-400">Giới tính</div>
+        <div class="grid grid-cols-3 gap-2">
+          <label class="reg-radio"><span>Nữ</span><input type="radio" name="obGender" value="Nữ"></label>
+          <label class="reg-radio"><span>Nam</span><input type="radio" name="obGender" value="Nam"></label>
+          <label class="reg-radio"><span>Tùy chỉnh</span><input type="radio" name="obGender" value="Tùy chỉnh"></label>
+        </div>
+      </div>
+      <div class="u404-box" id="obStrengthBox" data-lv="0">
+        <div class="text-xs text-gray-400 mb-1">Tạo mật khẩu để đăng nhập lần sau</div>
+        <div class="relative">
+          <input id="obPass" type="password" autocomplete="new-password" placeholder="Tạo mật khẩu (8+ ký tự)" class="reg-input pr-10" required>
+          <button type="button" onclick="toggleRegPass('obPass',this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs px-1"><i class="fas fa-eye"></i></button>
+        </div>
+        <div class="u404-st"><div class="u404-bars" id="obPassBars"><i></i><i></i><i></i><i></i></div><em id="obPassLvl"></em></div>
+        <ul class="u404-rules" id="obPassRules">
+          <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>8+ ký tự</span></li>
+          <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>Có ít nhất 1 chữ số</span></li>
+          <li><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.6 9.3l2.3 2.3 4.6-4.8"/></svg><span>Có ký tự đặc biệt (@, #, !...)</span></li>
+        </ul>
+      </div>
+      <input id="obConfirm" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu" class="reg-input" required>
+      <button id="obBasicNextBtn" type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">Tiếp tục →</button>
+    </form>
+
+    <!-- Step 2: Thu thập Avatar, Địa chỉ, Trường học, Quê quán -->
+    <form id="obProfileForm" class="hidden space-y-3" novalidate>
+      <div class="flex flex-col items-center gap-2 py-1">
+        <div id="obAvPreview" class="w-20 h-20 rounded-full overflow-hidden border-2 border-blue-500 bg-[#242526] flex items-center justify-center text-2xl font-bold"></div>
+        <label class="px-3.5 py-1.5 rounded-full bg-[#242526] hover:bg-white/10 border border-white/15 text-xs font-semibold cursor-pointer">
+          <i class="fas fa-camera text-blue-400 mr-1"></i> Chọn ảnh đại diện (Avatar)
+          <input id="obAvFile" type="file" accept="image/*" class="hidden">
+        </label>
+      </div>
+      <div>
+        <label class="text-xs text-gray-400">Tỉnh / Thành phố hiện tại</label>
+        <select id="obAddress" class="reg-select mt-1" required></select>
+        <input id="obAddressCustom" type="text" maxlength="80" placeholder="Nhập địa chỉ cụ thể..." class="hidden reg-input mt-1.5">
+      </div>
+      <div>
+        <label class="text-xs text-gray-400">Trường học / Học vấn</label>
+        <select id="obSchoolSel" class="reg-select mt-1" required></select>
+        <input id="obSchool" type="text" maxlength="80" placeholder="Nhập tên trường cụ thể..." class="hidden reg-input mt-1.5">
+      </div>
+      <div>
+        <label class="text-xs text-gray-400">Quê quán (Tỉnh / Thành phố)</label>
+        <select id="obHometown" class="reg-select mt-1" required></select>
+        <input id="obHometownCustom" type="text" maxlength="60" placeholder="Nhập quê quán cụ thể..." class="hidden reg-input mt-1.5">
+      </div>
+      <button id="obFinishBtn" type="submit" class="w-full py-3 rounded-xl bg-[#00a400] hover:bg-[#008f00] text-white font-extrabold text-sm shadow">Hoàn tất & Bắt đầu sử dụng</button>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 lg:left-4 lg:bottom-4 lg:translate-x-0 z-[9999] text-white text-xs sm:text-sm px-4 py-3 rounded-xl shadow-2xl border border-white/15 w-max max-w-[90vw] md:min-w-[260px] md:max-w-sm flex items-center justify-between gap-3">
+  <span id="toastMsg" class="truncate font-medium"></span>
+  <button type="button" onclick="$('toast').classList.add('hidden')" class="w-6 h-6 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-[11px] shrink-0"><i class="fas fa-times"></i></button>
+</div>
+
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script defer src="js/core.js?v=78"></script>
+<script defer src="js/auth.js?v=78"></script>
+<script defer src="js/swarm.js?v=78"></script>
+<script defer src="js/feed.js?v=78"></script>
+<script defer src="js/stories.js?v=78"></script>
+<script defer src="js/profile.js?v=78"></script>
+<script defer src="js/chat.js?v=78"></script>
+<script defer src="js/features.js?v=78"></script>
+<script defer src="js/addons.js?v=78"></script>
+<script defer src="js/litchat.js?v=78"></script>
+</body>
+</html>
