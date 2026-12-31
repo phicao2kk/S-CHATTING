@@ -991,26 +991,27 @@ function renderMessage(mid,m,msgRef,msgs,ctx){
       const shortId=String(sr.rid||'').slice(-8);
 
       const lcCard=el('div','rounded-2xl overflow-hidden bg-[var(--ux-surface)] text-[var(--ux-ink)] border border-white/15 shadow-lg min-w-[225px] sm:min-w-[255px] max-w-full cursor-pointer hover:brightness-105 transition');
+      lcCard.dataset.lcCardRid=sr.rid||'';
       lcCard.onclick=e=>{ e.stopPropagation(); if(typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(sr.rid); };
 
       const topH=el('div','px-3 pt-2.5 pb-1.5 text-xs font-bold flex items-center justify-between gap-2');
+      const stBadge=el('span',`lc-card-st text-[10px] px-2 py-0.5 rounded-full font-extrabold shrink-0 ${online?'bg-emerald-500/20 text-emerald-400':'bg-zinc-500/25 text-gray-400'}`,online?'● Đang mở':'⚫ Vắng');
       topH.append(
         el('span','',isMe?'Bạn đã mời vào phòng chat!':'Tôi tìm được một phòng chat!'),
-        el('span',`text-[10px] px-2 py-0.5 rounded-full font-extrabold shrink-0 ${online?'bg-emerald-500/20 text-emerald-400':'bg-zinc-500/25 text-gray-400'}`,online?'● Đang mở':'⚫ Vắng')
+        stBadge
       );
 
       const mid=el('div','px-3 py-2 flex items-center gap-3');
       const avNode=typeof makeLcAvatar==='function'?makeLcAvatar(sr.hostUid,'w-12 h-12 text-2xl',false):makeAvatar(sr.hostUid,'w-12 h-12 text-sm',false);
       const rMeta=el('div','min-w-0 flex-1');
-      rMeta.append(
-        el('div','font-extrabold text-sm truncate',(sr.hasPass?'🔒 ':'')+rName),
-        el('div','text-[11px] opacity-70 truncate',sr.cat||'Phòng nói chuyện')
-      );
+      const nameNode=el('div','lc-card-name font-extrabold text-sm truncate',(sr.hasPass?'🔒 ':'')+rName);
+      rMeta.append(nameNode,el('div','text-[11px] opacity-70 truncate',sr.cat||'Phòng nói chuyện'));
       mid.append(avNode,rMeta);
 
       const foot=el('div','px-3 py-2 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] opacity-85');
+      const cntSpan=el('span','lc-card-cnt',`👤 ${memCnt} · ID: ${shortId}`);
       foot.append(
-        el('span','',`👤 ${memCnt} · ID: ${shortId}`),
+        cntSpan,
         (()=>{ const jb=el('button','px-2.5 py-1 rounded-full bg-violet-600 hover:bg-violet-500 text-white font-bold text-[11px] shrink-0','Vào phòng →'); jb.type='button'; jb.onclick=e=>{ e.stopPropagation(); if(typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(sr.rid); }; return jb; })()
       );
       lcCard.append(topH,mid,foot);
@@ -1954,15 +1955,56 @@ function openChatPeek358(c, fromEl){
 window._fullChatBox=null;
 let msgPageKey=null, msgPageFilter='all', msgPageInfoOpen=innerWidth>=1024, _msgStripOrder=[], msgMobTab='chats', _msgMobPeopleTab='online', _msgMenuSub='main';
 
+function refreshSharedLcRoomCards(){
+  document.querySelectorAll('[data-lc-card-rid]').forEach(card=>{
+    const rid=card.dataset.lcCardRid; if(!rid)return;
+    const live=(typeof lcRooms!=='undefined'&&lcRooms[rid])||null;
+    const online=!!(live&&typeof isLcRoomOnline==='function'&&isLcRoomOnline(live));
+    const memCnt=live?Object.keys(live.members||{}).length:0;
+    const st=card.querySelector('.lc-card-st'), cnt=card.querySelector('.lc-card-cnt'), nm=card.querySelector('.lc-card-name');
+    if(st){
+      st.className=`lc-card-st text-[10px] px-2 py-0.5 rounded-full font-extrabold shrink-0 ${online?'bg-emerald-500/20 text-emerald-400':'bg-zinc-500/25 text-gray-400'}`;
+      st.textContent=online?'● Đang mở':'⚫ Vắng';
+    }
+    if(cnt) cnt.textContent=`👤 ${memCnt} · ID: ${rid.slice(-8)}`;
+    if(nm&&live&&live.name) nm.textContent=(live.pass?'🔒 ':'')+live.name;
+  });
+}
+
 function syncMobileMsgViewport(){
-  const lay=$('messagesLayout'); if(!lay||viewMode!=='messages'||innerWidth>=768)return;
+  const lay=$('messagesLayout');
+  if(!lay||viewMode!=='messages'||innerWidth>=768){
+    document.documentElement.style.removeProperty('--vv-h');
+    document.documentElement.style.removeProperty('--vv-top');
+    return;
+  }
   const vv=window.visualViewport;
-  if(vv){ lay.style.top=vv.offsetTop+'px'; lay.style.height=vv.height+'px'; }
+  if(vv){
+    document.documentElement.style.setProperty('--vv-top',vv.offsetTop+'px');
+    document.documentElement.style.setProperty('--vv-h',vv.height+'px');
+    lay.style.setProperty('top',vv.offsetTop+'px','important');
+    lay.style.setProperty('height',vv.height+'px','important');
+    const box=window._fullChatBox;
+    if(box&&box.msgs&&vv.height<innerHeight*0.85){
+      requestAnimationFrame(()=>{ box.msgs.scrollTop=box.msgs.scrollHeight; });
+    }
+  }
 }
 if(window.visualViewport){
   window.visualViewport.addEventListener('resize',syncMobileMsgViewport);
   window.visualViewport.addEventListener('scroll',syncMobileMsgViewport);
 }
+document.addEventListener('focusin',e=>{
+  if(viewMode==='messages'&&innerWidth<768&&e.target?.closest?.('#messagesLayout')){
+    setTimeout(syncMobileMsgViewport,80);
+    setTimeout(syncMobileMsgViewport,300);
+  }
+});
+document.addEventListener('focusout',e=>{
+  if(viewMode==='messages'&&innerWidth<768&&e.target?.closest?.('#messagesLayout')){
+    setTimeout(syncMobileMsgViewport,120);
+  }
+});
 
 function syncMessagesLayoutChrome(){
   const lay=$('messagesLayout'); if(!lay||viewMode!=='messages')return;

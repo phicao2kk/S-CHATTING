@@ -120,7 +120,10 @@ function syncLcMobileViewport() {
   if (!wrap || viewMode !== 'litchat' || innerWidth >= 768) return;
   if (!lcActiveRoomId && !lcActiveMatchId) return;
   const vv = window.visualViewport;
-  if (vv) { wrap.style.top = vv.offsetTop + 'px'; wrap.style.height = vv.height + 'px'; }
+  if (vv) {
+    wrap.style.setProperty('top', vv.offsetTop + 'px', 'important');
+    wrap.style.setProperty('height', vv.height + 'px', 'important');
+  }
 }
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', syncLcMobileViewport);
@@ -190,6 +193,7 @@ function initLitChatListeners() {
     const liveRid = lcActiveRoomId || lcMinRoomId;
     if (liveRid) syncLcRoomAudioMesh(liveRid);
     if (lcMinRoomId) renderLcFloatingBubble();
+    if (typeof refreshSharedLcRoomCards === 'function') refreshSharedLcRoomCards();
     if (viewMode === 'litchat') renderLitChatPage();
   });
   root.child('litchat/posts').limitToLast(50).on('value', s => {

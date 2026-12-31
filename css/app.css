@@ -575,7 +575,8 @@ html.kb-open{--sab:0px}
 .msg-mob-shell{padding-top:max(8px,var(--sat))!important;padding-bottom:0!important}
 #messagesLayout{height:calc(100dvh - 58px - var(--sat))!important}
 body:has(#appHeader.hidden) #messagesLayout,
-html.msg-mob-lock #messagesLayout{height:100dvh!important}
+html.msg-mob-lock #messagesLayout{top:var(--vv-top,0px)!important;height:var(--vv-h,100dvh)!important}
+html.kb-open .msg-safe-bot{padding-bottom:6px!important}
 
 /* Lightbox xem ảnh (Báo cáo, bài viết, avatar) chừa hẳn vùng giờ/pin & thanh đa nhiệm */
 .lb-safe-wrap{padding:calc(var(--sat) + 56px) max(12px,var(--sar)) calc(var(--sab) + 14px) max(12px,var(--sal))!important}
