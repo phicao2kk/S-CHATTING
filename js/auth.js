@@ -900,6 +900,9 @@ function renderMyChrome(){
 
 /* VIEWS */
 function hideAllViews(){
+  if(typeof lcActiveRoomId!=='undefined'&&lcActiveRoomId&&!window._lcOpening&&typeof minimizeLcRoom==='function'){
+    minimizeLcRoom(lcActiveRoomId,true);
+  }
   resetScrollChrome();
   parkPostForm();
   if(typeof closeStoryViewer==='function'&&$('storyViewer')&&!$('storyViewer').classList.contains('hidden')) closeStoryViewer();

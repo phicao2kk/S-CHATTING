@@ -57,7 +57,7 @@ function getLastMsgSnippet(roomKey, isGroup=false){
   const m=getVisibleLastMsg(roomKey);
   if(!m) return null;
   const pre=m.uid===me.uid?'Bạn: ':(isGroup?((users[m.uid]?.name?.split(' ').pop()||'TV')+': '):'');
-  const txt=m.recalled?'Đã xóa một tin nhắn':(m.sysType==='poll'?('📊 '+(m.poll?.title||'Cuộc thăm dò ý kiến')):(m.location?'📍 Đã chia sẻ vị trí':(m.event?('📅 '+(m.event.title||'Sự kiện mới')):(m.text||(m.img?'Đã gửi một ảnh':(m.video?'Đã gửi một video':(m.audio?'Đã gửi tin nhắn thoại':(m.file?'Đã gửi một file':(m.sharedPost?'Đã chia sẻ bài viết':'')))))))));
+  const txt=m.recalled?'Đã xóa một tin nhắn':(m.sysType==='poll'?('📊 '+(m.poll?.title||'Cuộc thăm dò ý kiến')):(m.location?'📍 Đã chia sẻ vị trí':(m.event?('📅 '+(m.event.title||'Sự kiện mới')):(m.sharedLcRoom?('🎙️ Mời vào phòng: '+(m.sharedLcRoom.name||'LitChat')):(m.text||(m.img?'Đã gửi một ảnh':(m.video?'Đã gửi một video':(m.audio?'Đã gửi tin nhắn thoại':(m.file?'Đã gửi một file':(m.sharedPost?'Đã chia sẻ bài viết':''))))))))));
   return {text:pre+txt, time:fmtShortChatTime(m.at)};
 }
 function shouldShowInChatList(uid, activeKey = null){
@@ -982,6 +982,40 @@ function renderMessage(mid,m,msgRef,msgs,ctx){
       if(safeImg(sp.img)){ const si=el('img','w-full max-h-36 object-cover'); si.src=safeImg(sp.img); sc.append(si); }
       const st=el('div','p-2 text-xs space-y-0.5'); st.append(el('div','font-bold truncate',sp.author||'Bài viết')); if(sp.text)st.append(el('div','opacity-80 line-clamp-2',sp.text));
       sc.append(st); bubble.append(sc);
+    }
+    if(m.sharedLcRoom){
+      const sr=m.sharedLcRoom, live=(typeof lcRooms!=='undefined'&&lcRooms[sr.rid])||null;
+      const online=live&&typeof isLcRoomOnline==='function'?isLcRoomOnline(live):true;
+      const memCnt=live?Object.keys(live.members||{}).length:(sr.memberCount||1);
+      const rName=(live&&live.name)||sr.name||'Phòng nói chuyện';
+      const shortId=String(sr.rid||'').slice(-8);
+
+      const lcCard=el('div','rounded-2xl overflow-hidden bg-[var(--ux-surface)] text-[var(--ux-ink)] border border-white/15 shadow-lg min-w-[225px] sm:min-w-[255px] max-w-full cursor-pointer hover:brightness-105 transition');
+      lcCard.onclick=e=>{ e.stopPropagation(); if(typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(sr.rid); };
+
+      const topH=el('div','px-3 pt-2.5 pb-1.5 text-xs font-bold flex items-center justify-between gap-2');
+      topH.append(
+        el('span','',isMe?'Bạn đã mời vào phòng chat!':'Tôi tìm được một phòng chat!'),
+        el('span',`text-[10px] px-2 py-0.5 rounded-full font-extrabold shrink-0 ${online?'bg-emerald-500/20 text-emerald-400':'bg-zinc-500/25 text-gray-400'}`,online?'● Đang mở':'⚫ Vắng')
+      );
+
+      const mid=el('div','px-3 py-2 flex items-center gap-3');
+      const avNode=typeof makeLcAvatar==='function'?makeLcAvatar(sr.hostUid,'w-12 h-12 text-2xl',false):makeAvatar(sr.hostUid,'w-12 h-12 text-sm',false);
+      const rMeta=el('div','min-w-0 flex-1');
+      rMeta.append(
+        el('div','font-extrabold text-sm truncate',(sr.hasPass?'🔒 ':'')+rName),
+        el('div','text-[11px] opacity-70 truncate',sr.cat||'Phòng nói chuyện')
+      );
+      mid.append(avNode,rMeta);
+
+      const foot=el('div','px-3 py-2 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] opacity-85');
+      foot.append(
+        el('span','',`👤 ${memCnt} · ID: ${shortId}`),
+        (()=>{ const jb=el('button','px-2.5 py-1 rounded-full bg-violet-600 hover:bg-violet-500 text-white font-bold text-[11px] shrink-0','Vào phòng →'); jb.type='button'; jb.onclick=e=>{ e.stopPropagation(); if(typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(sr.rid); }; return jb; })()
+      );
+      lcCard.append(topH,mid,foot);
+      bubble.className=`u078-bub msg-bub-hold min-w-0 max-w-full p-0 overflow-hidden ${cornerCls} relative bg-transparent`;
+      bubble.append(lcCard);
     }
   }
   let hasReacts=false;
@@ -1910,7 +1944,7 @@ function openChatPeek358(c, fromEl){
     th.replaceChildren();
     if(!vals.length){ th.append(el('span','','Chưa có tin nhắn.')); return; }
     vals.forEach(msg=>{
-      const txt=msg.recalled?'Tin nhắn đã thu hồi':(msg.sysType==='poll'?('📊 '+(msg.poll?.title||'Thăm dò ý kiến')):(msg.location?'📍 Vị trí':(msg.event?('📅 '+(msg.event.title||'Sự kiện')):(msg.text||(msg.img?'🖼️ [Hình ảnh]':(msg.video?'🎬 [Video]':(msg.audio?'🎙️ [Tin nhắn thoại]':(msg.file?'📎 [Tệp đính kèm]':'Tin nhắn'))))))));
+      const txt=msg.recalled?'Tin nhắn đã thu hồi':(msg.sysType==='poll'?('📊 '+(msg.poll?.title||'Thăm dò ý kiến')):(msg.location?'📍 Vị trí':(msg.event?('📅 '+(msg.event.title||'Sự kiện')):(msg.sharedLcRoom?('🎙️ Mời vào phòng: '+(msg.sharedLcRoom.name||'LitChat')):(msg.text||(msg.img?'🖼️ [Hình ảnh]':(msg.video?'🎬 [Video]':(msg.audio?'🎙️ [Tin nhắn thoại]':(msg.file?'📎 [Tệp đính kèm]':'Tin nhắn')))))))));
       th.append(el('span',msg.uid===me.uid?'is-me':'',txt));
     });
   });

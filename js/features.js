@@ -516,9 +516,15 @@ function getRoutePath(){
 function applyRouteFromUrl(){
   if(!me)return;
   _navFromPop=true;
+  const sp=new URLSearchParams(location.search);
+  const lcRoomParam=sp.get('lcroom');
   const hashPost=location.hash.startsWith('#post=')?location.hash.slice(6).split('&')[0]:'';
   const p=getRoutePath();
-  if(hashPost){ openDedicatedPostPage(hashPost); }
+  if(lcRoomParam){
+    history.replaceState(null,'',location.pathname+location.hash);
+    if(typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(lcRoomParam);
+  }
+  else if(hashPost){ openDedicatedPostPage(hashPost); }
   else if(p.startsWith('/post/')){ openDedicatedPostPage(p.split('/')[2]); }
   else if(p==='/saved') openSavedPage();
   else if(p==='/radar') openRadarPage();
@@ -530,6 +536,7 @@ function applyRouteFromUrl(){
   else if(p==='/notifications') openNotifsPage();
   else if(p==='/dating') openDatingPage();
   else if(p==='/litchat') openLitChatPage();
+  else if(p.startsWith('/litchat/room/')&&typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(p.split('/')[3]);
   else if(p.startsWith('/litchat/')) openLcLocationPage(p.slice(9), true);
   else if(p==='/menu') openMenuPage();
   else if(p.startsWith('/profile/')) openProfilePage(p.split('/')[2]||me.uid);
