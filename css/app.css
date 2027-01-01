@@ -599,6 +599,12 @@ html.kb-open .msg-safe-bot{padding-bottom:6px!important}
 }
 #mobileChatModal,#friendNoteSheet:has(.rounded-t-3xl){padding:max(12px,calc(var(--sat) + 8px)) 0 0!important}
 #mobileChatModal>div,#friendNoteSheet:has(.rounded-t-3xl)>div{padding-bottom:max(14px,calc(var(--sab) + 8px))!important}
+@media(max-width:639px){
+  .fixed.inset-0:has(.rounded-b-none),.fixed.inset-0:has(.rounded-t-3xl){padding:max(12px,calc(var(--sat) + 8px)) 0 0!important}
+  .fixed.inset-0:has(.rounded-b-none)>div,.fixed.inset-0:has(.rounded-t-3xl)>div{padding-bottom:max(20px,calc(var(--sab) + 10px))!important;max-height:calc(100dvh - var(--sat) - 12px)!important}
+  .fixed.inset-0:has(.h-\[100dvh\]){padding:0!important}
+  .fixed.inset-0:has(.h-\[100dvh\]) .glass-card{max-height:100dvh!important}
+}
 
 /* Single Post Page (khi bấm bài viết chia sẻ từ Messenger) */
 @media(max-width:1023px){
