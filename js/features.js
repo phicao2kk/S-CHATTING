@@ -82,20 +82,43 @@ function renderRadarBlips(revealAll){
   onCircle.forEach(({uid,u,km},idx)=>{
     const angle=(idx*137.508+28)*Math.PI/180;
     const ratio=km!=null?Math.max(0,Math.min(1,km/maxShowKm)):0.5;
-    const distR=km!=null?Math.min(132,32+ratio*100):(64+((idx*23)%54));
+    const distR=km!=null?Math.min(122,34+ratio*88):(64+((idx*23)%48));
     const x=145+Math.sin(angle)*distR, y=145-Math.cos(angle)*distR;
     const distText=fmtDist(km), shortNm=(u.name||'User').trim().split(/\s+/).slice(-2).join(' ');
-    const blip=el('button',`u186-dv ${onCircle.length>6?'compact':''} ${revealAll?'seen':''}`);
+    const gCls=u.gender==='Nam'?'is-male':(u.gender==='Nữ'?'is-female':'');
+    const lineCol=u.gender==='Nam'?'#38bdf8':(u.gender==='Nữ'?'#f472b6':'#51CF66');
+
+    const blip=el('button',`u186-dv ${gCls} ${onCircle.length>6?'compact':''} ${revealAll?'seen':''}`);
+    blip.type='button';
     blip.style.left=(x/290*100).toFixed(2)+'%'; blip.style.top=(y/290*100).toFixed(2)+'%';
-    const lbl=el('span','lbl',`${shortNm} · ${distText}`);
-    if(y<145) lbl.style.top='-18px';
+    const lbl=el('span','lbl');
+    lbl.append(el('span','nm',shortNm),el('span','dst',`· ${distText}`));
+    if(y<145) lbl.style.top='-20px';
+    if(x<78){ lbl.style.left='-6px'; lbl.style.transform='none'; }
+    else if(x>212){ lbl.style.left='auto'; lbl.style.right='-6px'; lbl.style.transform='none'; }
+
     blip.append(makeAvatar(uid,'w-6 h-6 text-[10px]'), lbl);
     blip.onclick=()=>{
       circle.querySelectorAll('.u186-dv').forEach(b=>b.classList.remove('on'));
-      blip.classList.add('on'); drawRadarLine(x,y);
+      blip.classList.add('on'); drawRadarLine(x,y,lineCol);
       const pd=$('radarPairDist');
       if(pd){
-        pd.textContent=km!=null?`📡 Khoảng cách từ bạn → ${u.name||'Người dùng'}: ${distText} (${Math.round(km*1000).toLocaleString('vi-VN')} m)`:`📡 ${u.name||'Người dùng'}: Chưa bật GPS để đo khoảng cách`;
+        const gIcon=u.gender==='Nam'?'<i class="fas fa-mars text-sky-400"></i>':(u.gender==='Nữ'?'<i class="fas fa-venus text-pink-400"></i>':'');
+        const distInfo=km!=null?`Cách bạn ${distText} (${Math.round(km*1000).toLocaleString('vi-VN')} m)`:'Chưa bật GPS';
+        pd.className='flex items-center justify-between gap-2 text-left bg-[#242526] border border-white/15 rounded-2xl px-3 py-2.5';
+        pd.replaceChildren();
+        const l=el('div','flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
+        const txt=el('div','min-w-0');
+        const nmRow=el('div','font-bold text-xs sm:text-sm flex items-center gap-1.5 truncate');
+        nmRow.innerHTML=`<span class="truncate">${u.name||'Người dùng'}</span>${gIcon}`;
+        txt.append(nmRow,el('div','text-[11px] font-semibold text-emerald-400 truncate',`📍 ${distInfo}`));
+        l.append(makeAvatar(uid,'w-9 h-9 text-xs'),txt);
+        const r=el('div','flex items-center gap-1.5 shrink-0');
+        const msgB=el('button','px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold','Nhắn');
+        msgB.type='button'; msgB.onclick=()=>openChat(uid);
+        const pfB=el('button','px-2.5 py-1.5 rounded-xl bg-white/10 text-xs font-bold','Hồ sơ');
+        pfB.type='button'; pfB.onclick=()=>openProfilePage(uid);
+        r.append(msgB,pfB); pd.append(l,r);
         pd.classList.remove('hidden');
       }
     };
@@ -165,10 +188,10 @@ function renderRadarBlips(revealAll){
     $('radarStatus').textContent=myGeo?`Đã định vị GPS · Quét ${rangeTxt}: tìm thấy ${inRange.length} người`:`Chưa có GPS của bạn · Tìm thấy ${allOthers.length} thành viên (bật GPS để đo mét/km)`;
   }
 }
-function drawRadarLine(x,y){
+function drawRadarLine(x,y,color='#51CF66'){
   const ln=document.createElementNS('http://www.w3.org/2000/svg','line');
   ln.setAttribute('x1',145); ln.setAttribute('y1',145); ln.setAttribute('x2',x); ln.setAttribute('y2',y);
-  ln.setAttribute('stroke','#51CF66'); ln.setAttribute('stroke-width','2'); ln.setAttribute('stroke-dasharray','4 4');
+  ln.setAttribute('stroke',color); ln.setAttribute('stroke-width','2'); ln.setAttribute('stroke-dasharray','4 4');
   $('radarLines').replaceChildren(ln);
 }
 let _radarRaf=0;
@@ -176,6 +199,11 @@ function runRadarScan(fast=false){
   cancelAnimationFrame(_radarRaf);
   radarScanning=true;
   const box=$('radarBox'), sw=$('radarSweep');
+  $('radarCircle')?.querySelectorAll('.u186-dv').forEach(x=>x.remove());
+  $('radarLines')?.replaceChildren();
+  $('radarPairDist')?.classList.add('hidden');
+  $('radarPagerBar')?.remove();
+  $('radarResults')?.replaceChildren(el('div','col-span-full py-6 text-center text-xs text-emerald-400/80 font-semibold animate-pulse','📡 Đang quét tín hiệu xung quanh...'));
   box.classList.add('is-scan'); $('radarBtnText').textContent='Đang quét...';
   const gTxt=radarGender==='all'?'':` (${radarGender})`;
   $('radarStatus').textContent=`Đang quét${gTxt} trong phạm vi ${radarRangeKm>0?radarRangeKm+' km':'toàn bộ'}...`;
