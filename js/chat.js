@@ -2201,16 +2201,22 @@ function renderMessagesPage(){
   lSearchWrap.append(lSearchIc,lSearch);
 
   // Hàng Avatar bạn bè ngẫu nhiên + vòng tròn xanh sáng khi có Story
-  const strip=el('div','flex items-start gap-3 overflow-x-auto no-scrollbar py-1.5 px-0.5');
-  const myStBtn=el('button','shrink-0 w-16 flex flex-col items-center gap-1 relative text-center'); myStBtn.type='button';
+  const makeStripNote=(text,empty=false)=>{
+    const w=el('span','msg-strip-note');
+    w.append(el('span',`msg-strip-note-pill ${empty?'is-empty':''}`,text),el('span','msg-strip-note-d1'),el('span','msg-strip-note-d2'));
+    return w;
+  };
+  const strip=el('div','flex items-start gap-3 overflow-x-auto no-scrollbar pt-7 pb-1.5 px-1');
+  const myStBtn=el('button','shrink-0 w-16 flex flex-col items-center gap-1.5 relative text-center'); myStBtn.type='button';
   const activeNoteOf=u=>(u?.note&&u.note.text&&(!u.note.at||Date.now()-u.note.at<86400000))?u.note:null;
   const myActiveNote=activeNoteOf(users[me.uid]);
-  const myNoteTxt=myActiveNote?myActiveNote.text:'thêm trạng thái...';
-  const myBubble=el('span','px-2 py-0.5 rounded-2xl bg-[#242526] border border-white/10 text-[9.5px] text-gray-300 truncate max-w-[64px] -mb-2 z-10 shadow',myNoteTxt);
-  myStBtn.append(myBubble);
-  const myAvBox=el('div','relative');
-  myAvBox.append(makeAvatar(me.uid,'w-14 h-14 text-lg',false),el('span','absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-blue-600 border-2 border-[#18191B] text-white text-[11px] font-bold flex items-center justify-center','+'));
-  myStBtn.append(myAvBox,el('span','text-[11px] font-medium text-gray-400 truncate w-full',myActiveNote?'Trạng thái':'Thêm tin'));
+  const myAvBox=el('div','relative inline-flex');
+  myAvBox.append(
+    makeStripNote(myActiveNote?myActiveNote.text:'Ghi chú...',!myActiveNote),
+    makeAvatar(me.uid,'w-14 h-14 text-lg',false),
+    el('span','absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-blue-600 border-2 border-[#18191B] text-white text-[11px] font-bold flex items-center justify-center','+')
+  );
+  myStBtn.append(myAvBox,el('span','text-[11px] font-medium text-gray-400 truncate w-full',myActiveNote?'Ghi chú của bạn':'Thêm ghi chú'));
   myStBtn.onclick=()=>openNoteModal();
   strip.append(myStBtn);
 
@@ -2232,11 +2238,9 @@ function renderMessagesPage(){
   stripUids.slice(0,18).forEach(uid=>{
     const u=users[uid]||{}, noteObj=activeNoteOf(u), stList=typeof getUserActiveStories==='function'?getUserActiveStories(uid):[];
     const hasSt=stList.length>0, hasUnseen=stList.some(([id])=>!isStoryViewed(id)), isOn=isUserOnline(uid);
-    const item=el('button','shrink-0 w-16 flex flex-col items-center gap-1 relative text-center'); item.type='button';
-    if(noteObj){
-      item.append(el('span','px-2 py-0.5 rounded-2xl bg-[#242526] border border-white/10 text-[9.5px] text-gray-200 truncate max-w-[64px] -mb-2 z-10 shadow',noteObj.text));
-    }else item.append(el('span','h-2.5'));
+    const item=el('button','shrink-0 w-16 flex flex-col items-center gap-1.5 relative text-center'); item.type='button';
     const avWrap=el('div','relative inline-flex');
+    if(noteObj) avWrap.append(makeStripNote(noteObj.text,false));
     const avCore=makeAvatar(uid,'w-14 h-14 text-lg',false);
     if(hasSt){
       const ring=el('div',`msg-story-ring ${hasUnseen?'':'seen'} inline-flex`);
