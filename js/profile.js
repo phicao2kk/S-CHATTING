@@ -385,7 +385,7 @@ function renderProfilePage() {
   $('pfQuickAvatarBtn').classList.toggle('hidden', !isMe);
 
   const activeSt = isLockedForViewer ? [] : getUserActiveStories(uid), pfWrap = $('pfAvatarWrap');
-  const pfAv = makeAvatar(uid, 'w-24 h-24 sm:w-36 sm:h-36 text-3xl sm:text-4xl');
+  const pfAv = makeAvatar(uid, 'w-24 h-24 sm:w-36 sm:h-36 text-3xl sm:text-4xl', false);
   if (activeSt.length) {
     const hasUnseen = activeSt.some(([sid]) => !isStoryViewed(sid));
     pfWrap.className = `rounded-full pf-story-ring ${hasUnseen ? 'unseen' : 'seen'} cursor-pointer`;
@@ -393,10 +393,15 @@ function renderProfilePage() {
     inner.append(pfAv); pfWrap.replaceChildren(inner);
     pfWrap.onclick = () => openUserStories(uid);
   } else {
-    pfWrap.className = `rounded-full p-1 ${u.profileLocked ? 'bg-blue-600/80 ring-2 ring-blue-500/40' : 'bg-[#18191B]'}`;
+    pfWrap.className = 'rounded-full p-1 bg-[#18191B]';
     pfWrap.replaceChildren(pfAv);
     const avSrc = safeImg(u.avatar);
     pfWrap.onclick = avSrc ? (isLockedForViewer ? () => showToast('🔒 Trang cá nhân đã khóa bảo vệ — chỉ bạn bè mới xem được ảnh đầy đủ', 'amber') : () => openLightbox(avSrc)) : null;
+  }
+  const pfDotParent = pfWrap.parentElement;
+  pfDotParent?.querySelector('.pf-online-dot')?.remove();
+  if (!isMe && isUserOnline(uid) && !isLockedForViewer) {
+    pfDotParent?.append(el('span', 'pf-online-dot absolute right-[7%] bottom-[7%] w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-emerald-500 border-[3px] border-[#18191B] pointer-events-none z-20'));
   }
   $('pfName').textContent = u.name || 'Người dùng';
 
@@ -452,11 +457,11 @@ function renderProfilePage() {
 
   $('pfLockedBanner')?.remove();
   if (isMe && u.profileLocked) {
-    const lb = el('button', 'w-full flex items-center gap-3 pt-2.5 mt-1 border-t border-white/10 text-left hover:bg-white/5 rounded-xl p-2 transition');
+    const lb = el('button', 'w-full flex items-center gap-3 mb-2 text-left hover:bg-white/5 rounded-xl p-2 transition');
     lb.id = 'pfLockedBanner'; lb.type = 'button';
     lb.innerHTML = `<span class="w-9 h-9 rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0"><i class="fas fa-user-shield"></i></span><div><div class="font-bold text-sm">Bạn đã khóa bảo vệ trang cá nhân</div><div class="text-xs text-blue-400 font-semibold">Tìm hiểu thêm</div></div>`;
     lb.onclick = () => openMyProfileSettingsModal('lock');
-    actWrap.after(lb);
+    actWrap.parentElement?.after(lb);
   }
 
   const body = $('pfBody'); body.replaceChildren();
@@ -1440,7 +1445,10 @@ function openProfileModal(initialPane = 'main') {
       musIn.maxLength = 70; musIn.placeholder = 'VD: Viết Tiếp Câu Chuyện Hòa Bình'; musIn.value = u.music || '';
 
       saveB.onclick = async () => {
-        await root.child('users/' + me.uid).update({ bio: bioIn.value.trim(), music: musIn.value.trim() }).catch(fail);
+        const nb = bioIn.value.trim(), nm = musIn.value.trim();
+        Object.assign(users[me.uid] || (users[me.uid] = {}), { bio: nb, music: nm });
+        await root.child('users/' + me.uid).update({ bio: nb, music: nm }).catch(fail);
+        if (viewMode === 'profile') renderProfilePage();
         showToast('Đã lưu tiểu sử', 'emerald');
         stack.pop(); draw();
       };
@@ -1509,8 +1517,7 @@ function openProfileModal(initialPane = 'main') {
         const name = readers.name();
         if (!name) return showToast('Tên hiển thị không được để trống', 'red');
         try {
-          await me.updateProfile({ displayName: name });
-          await root.child('users/' + me.uid).update({
+          const patch = {
             name,
             work: readers.work(),
             school: readers.school(),
@@ -1520,7 +1527,11 @@ function openProfileModal(initialPane = 'main') {
             relationship: readers.relationship(),
             gender: readers.gender(),
             language: readers.language()
-          });
+          };
+          Object.assign(users[me.uid] || (users[me.uid] = {}), patch);
+          await me.updateProfile({ displayName: name });
+          await root.child('users/' + me.uid).update(patch);
+          if (viewMode === 'profile') renderProfilePage();
           showToast('Đã lưu thông tin cá nhân', 'emerald');
           stack.pop(); draw();
         } catch (err) { fail(err); }

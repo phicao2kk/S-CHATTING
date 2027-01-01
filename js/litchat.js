@@ -201,6 +201,29 @@ function initLitChatListeners() {
     checkLcPostNotifs();
     if (viewMode === 'litchat' && !lcActiveRoomId && !lcActiveMatchId) renderLitChatPage();
   });
+  const _lcSeenMatchInv = new Set();
+  root.child('litchat/matchInvites/' + me.uid).on('value', s => {
+    const val = s.val() || {};
+    Object.entries(val).forEach(([mid, inv]) => {
+      if (!inv || !inv.fromUid || isBlocked(inv.fromUid)) {
+        root.child(`litchat/matchInvites/${me.uid}/${mid}`).remove().catch(() => {});
+        return;
+      }
+      if (!inv.at || Date.now() - inv.at > 120000 || lcActiveMatchId === mid) {
+        if (Date.now() - (inv.at || 0) > 120000 || lcActiveMatchId === mid) {
+          root.child(`litchat/matchInvites/${me.uid}/${mid}`).remove().catch(() => {});
+        }
+        return;
+      }
+      if (_lcSeenMatchInv.has(mid)) return;
+      _lcSeenMatchInv.add(mid);
+      openLcReceiveMatchInviteModal(mid, inv);
+    });
+    const activeModal = $('lcMatchInvModal');
+    if (activeModal && activeModal.dataset.mid && !val[activeModal.dataset.mid]) {
+      activeModal.remove();
+    }
+  });
   const quickExit = () => {
     const rid = lcActiveRoomId || lcMinRoomId;
     if (!me || !rid) return;
@@ -1924,6 +1947,8 @@ function stopLcVoice() {
   lcVoicePeers = {};
   if (lcVoiceSignalsUnsub) { lcVoiceSignalsUnsub(); lcVoiceSignalsUnsub = null; }
   $('lcAudioPool')?.replaceChildren();
+  const mAu = $('lcMatchRemoteAudio');
+  if (mAu) { try { mAu.pause(); mAu.srcObject = null; } catch (_) {} mAu.remove(); }
 }
 
 function ensureLcAudioPool() {
@@ -2073,7 +2098,7 @@ function renderLcDiscoverTab(wrap) {
       acts.append(vb);
     }
     const chB = el('button', 'px-3 py-1.5 rounded-full bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold', 'Chat 2p');
-    chB.onclick = () => createDirectLcMatch(uid, 'text');
+    chB.onclick = () => createDirectLcMatch(uid, 'text', true);
     acts.append(chB);
     row.append(l, acts); listCard.append(row);
   });
@@ -2132,10 +2157,69 @@ function openLcFilterModal() {
 }
 
 /* ================== GHÉP ĐÔI 2 PHÚT & GỌI THOẠI 7 PHÚT ================== */
-async function createDirectLcMatch(peerUid, type) {
+function openLcReceiveMatchInviteModal(mid, inv) {
+  $('lcMatchInvModal')?.remove();
+  const isKnown = !!inv.direct, p = getLcProfile(inv.fromUid);
+  const senderName = isKnown ? p.alias : p.anonAlias;
+  const isVoice = inv.type === 'voice';
+
+  if (typeof playRingtoneFor === 'function') playRingtoneFor(inv.fromUid);
+  if (typeof fireBrowserNotif === 'function') {
+    fireBrowserNotif('LitChat · Lời mời mới', `${senderName} mời bạn ${isVoice ? 'gọi thoại 7 phút' : 'nhắn tin 2 phút'}`, true);
+  }
+
+  const ov = el('div', 'fixed inset-0 z-[122] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4');
+  ov.id = 'lcMatchInvModal';
+  ov.dataset.mid = mid;
+
+  const card = el('div', 'glass-card w-full max-w-xs p-5 text-center space-y-4 shadow-2xl border border-violet-500/40');
+  card.style.animation = 'popIn .18s var(--ux-spring)';
+  const avBox = el('div', 'flex justify-center');
+  avBox.append(makeLcAvatar(inv.fromUid, 'w-16 h-16 text-3xl', isKnown, !isKnown));
+
+  const title = el('h3', 'font-extrabold text-base', isVoice ? '📞 Lời mời gọi thoại 7 phút' : '💬 Lời mời trò chuyện 2 phút');
+  const desc = el('p', 'text-xs text-gray-300', `${senderName} muốn kết nối với bạn trên LitChat.`);
+  const btns = el('div', 'grid grid-cols-2 gap-2 pt-1');
+  const noB = el('button', 'py-2.5 rounded-xl bg-[#242526] hover:bg-white/10 text-xs font-bold', 'Từ chối');
+  const okB = el('button', 'py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold', 'Tham gia ngay');
+  btns.append(noB, okB);
+
+  card.append(avBox, title, desc, btns);
+  ov.append(card);
+  document.body.append(ov);
+
+  const invRef = root.child(`litchat/matchInvites/${me.uid}/${mid}`);
+  noB.onclick = async () => {
+    ov.remove();
+    await invRef.remove().catch(() => {});
+    await root.child(`litchat/matches/${mid}`).update({ closedBy: me.uid }).catch(() => {});
+  };
+  okB.onclick = async () => {
+    okB.disabled = true;
+    await invRef.remove().catch(() => {});
+    const snap = await root.child(`litchat/matches/${mid}`).once('value').catch(() => null);
+    const m = snap?.val();
+    ov.remove();
+    if (!m || m.closedBy || m.callEnded) return showToast('Lời mời đã hết hiệu lực hoặc đối phương đã rời phòng!', 'amber');
+    if (typeof closeModal === 'function') { closeModal('mobileChatModal'); closeModal('postViewModal'); }
+    hideAllViews();
+    viewMode = 'litchat';
+    initLitChatListeners();
+    $('litChatLayout').classList.remove('hidden');
+    $('navLitChat')?.classList.add('text-blue-400');
+    moveRail(10);
+    lcActiveMatchId = mid;
+    renderLitChatPage();
+  };
+}
+
+async function createDirectLcMatch(peerUid, type, isKnown = false) {
   const mid = 'lcm_' + [me.uid, peerUid].sort().join('_') + '_' + Date.now();
   const durMs = type === 'voice' ? 420000 : 120000;
-  await root.child(`litchat/matches/${mid}`).set({ type, u1: me.uid, u2: peerUid, expiresAt: Date.now() + durMs, at: TS });
+  await root.child(`litchat/matches/${mid}`).set({ type, u1: me.uid, u2: peerUid, direct: isKnown ? true : null, expiresAt: Date.now() + durMs, at: TS });
+  const invRef = root.child(`litchat/matchInvites/${peerUid}/${mid}`);
+  invRef.onDisconnect().remove().catch(() => {});
+  await invRef.set({ fromUid: me.uid, type, direct: isKnown ? true : null, at: TS }).catch(() => {});
   lcActiveMatchId = mid;
   renderLitChatPage();
 }
@@ -2153,16 +2237,23 @@ async function startLcMatch(type) {
     if (lcFilterRegion !== 'Tất cả' && item.region !== lcFilterRegion) return false;
     return true;
   });
-  const partner = cands.length ? cands[Math.floor(Math.random() * cands.length)] : null;
 
-  if (partner) {
-    const [pUid] = partner;
+  for (let i = cands.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [cands[i], cands[j]] = [cands[j], cands[i]];
+  }
+  for (const [pUid] of cands) {
     const mid = 'lcm_' + [me.uid, pUid].sort().join('_') + '_' + Date.now();
-    await root.child(`litchat/matches/${mid}`).set({ type, u1: pUid, u2: me.uid, expiresAt: Date.now() + durMs, at: TS });
-    await qRef.child(pUid).update({ matchedRoomId: mid, peerUid: me.uid });
-    lcActiveMatchId = mid;
-    renderLitChatPage();
-    return;
+    const tx = await qRef.child(pUid).transaction(cur => {
+      if (!cur || cur.matchedRoomId) return;
+      return { ...cur, matchedRoomId: mid, peerUid: me.uid };
+    }).catch(() => ({ committed: false }));
+    if (tx && tx.committed) {
+      await root.child(`litchat/matches/${mid}`).set({ type, u1: pUid, u2: me.uid, expiresAt: Date.now() + durMs, at: TS });
+      lcActiveMatchId = mid;
+      renderLitChatPage();
+      return;
+    }
   }
 
   const ov = el('div', 'fixed inset-0 z-[115] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4');
@@ -2193,12 +2284,13 @@ function renderLcMatchRoom(wrap, mid) {
   wrap.replaceChildren(el('div', 'glass-card p-8 text-center text-xs text-gray-400', 'Đang kết nối...'));
 
   let mounted = false, renderedMsgs = new Set(), isFirstSnap = true, notifiedPeerLike = false, notifiedClosed = false;
-  let voiceStarted = false, voiceChatOpen = false, matchMicMuted = false, voiceUnread = 0, lastPeerMsgTxt = '';
+  let voiceStarted = false, voiceChatOpen = false, matchMicMuted = false, voiceUnread = 0, lastPeerMsgTxt = '', curPeerUid = null;
 
   const endAndExitMatch = async () => {
     clearInterval(lcMatchTimer);
     mRef.off('value', onVal);
     stopLcVoice();
+    if (curPeerUid) root.child(`litchat/matchInvites/${curPeerUid}/${mid}`).remove().catch(() => {});
     await mRef.update({ callEnded: true, closedBy: me.uid }).catch(() => {});
     lcActiveMatchId = null;
     renderLitChatPage();
@@ -2208,6 +2300,7 @@ function renderLcMatchRoom(wrap, mid) {
     const m = s.val();
     if (!m || viewMode !== 'litchat' || lcActiveMatchId !== mid) { mRef.off('value', onVal); return; }
     const peerUid = m.u1 === me.uid ? m.u2 : m.u1;
+    curPeerUid = peerUid;
     const pProf = getLcProfile(peerUid);
     const iLiked = !!m.likes?.[me.uid], peerLiked = !!m.likes?.[peerUid];
     const unlocked = !!m.unlocked || (iLiked && peerLiked);
@@ -2249,7 +2342,6 @@ function renderLcMatchRoom(wrap, mid) {
       const r = el('div', 'flex items-center gap-2 shrink-0');
       const clock = el('span', 'px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold tabular-nums'); clock.id = 'lcmClock';
       const likeB = el('button', 'px-3 py-1.5 rounded-full text-xs font-bold transition'); likeB.id = 'lcmLikeBtn';
-      likeB.onclick = () => mRef.child(`likes/${me.uid}`).set(lcRooms && !($('lcmLikeBtn').dataset.liked === '1') ? true : null);
       r.append(clock, likeB);
       hd.append(l, r);
 
@@ -2350,15 +2442,34 @@ function renderLcMatchRoom(wrap, mid) {
         const tick = () => {
           const left = Math.max(0, Math.ceil((m.expiresAt - Date.now()) / 1000));
           clock.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
-          if (left <= 0) { clearInterval(lcMatchTimer); inp.placeholder = 'Hết giờ! Nhấn ❤️ Thích để mở kết nối...'; }
+          if (left <= 0) {
+            clearInterval(lcMatchTimer);
+            inp.disabled = true;
+            inp.placeholder = 'Hết giờ! Nhấn ❤️ Thích để mở kết nối...';
+            const bn = $('lcmBanner');
+            if (bn && bn.classList.contains('hidden')) {
+              bn.className = 'px-3.5 py-2 bg-amber-500/20 border-b border-amber-400/35 text-xs text-amber-200 font-bold flex items-center justify-between gap-2 shrink-0';
+              const acts = el('div', 'flex items-center gap-1.5 shrink-0');
+              const lk = el('button', 'px-2.5 py-1 rounded-lg bg-rose-600 text-white', '❤️ Thích');
+              lk.onclick = () => mRef.child(`likes/${me.uid}`).set(true);
+              const lv = el('button', 'px-2.5 py-1 rounded-lg bg-white/15 text-white', 'Rời phòng');
+              lv.onclick = endAndExitMatch;
+              acts.append(lk, lv);
+              bn.replaceChildren(el('span', '', '⏱️ Đã hết thời gian!'), acts);
+            }
+          }
         };
         tick(); lcMatchTimer = setInterval(tick, 1000);
       }
     }
 
+    const showDirect = !unlocked && !!m.direct;
+    const peerAvNode = (sz, dot = false) => unlocked ? makeAvatar(peerUid, sz, dot) : makeLcAvatar(peerUid, sz, showDirect, !showDirect);
+    const peerDispName = unlocked ? (users[peerUid]?.name || pProf.alias) : (showDirect ? pProf.alias : pProf.anonAlias);
+
     // Cập nhật trạng thái header & thông báo Thích 1 bên / 2 bên
-    $('lcmAvSlot').replaceChildren(unlocked ? makeAvatar(peerUid, 'w-10 h-10 text-sm') : makeLcAvatar(peerUid, 'w-10 h-10 text-xl', false, true));
-    $('lcmName').textContent = unlocked ? (users[peerUid]?.name || pProf.alias) : pProf.anonAlias;
+    $('lcmAvSlot').replaceChildren(peerAvNode('w-10 h-10 text-xl', showDirect || unlocked));
+    $('lcmName').textContent = peerDispName;
     $('lcmSub').textContent = unlocked ? '💖 Đã kết nối!' : (isVoiceCall ? '📞 Gọi thoại 7p' : '💬 Nhắn tin 2p');
 
     const likeB = $('lcmLikeBtn');
@@ -2369,9 +2480,10 @@ function renderLcMatchRoom(wrap, mid) {
     likeB.onclick = () => mRef.child(`likes/${me.uid}`).set(iLiked ? null : true);
 
     const banner = $('lcmBanner');
+    const isExpired = !unlocked && Date.now() >= m.expiresAt;
     if (peerClosed && !unlocked) {
       banner.className = 'px-3.5 py-2.5 bg-red-500/20 border-b border-red-400/40 text-xs text-red-200 font-bold flex items-center justify-between gap-2 shrink-0';
-      banner.replaceChildren(el('span', '', '👋 Đối phương đã kết thúc cuộc trò chuyện.'), (() => {
+      banner.replaceChildren(el('span', '', '👋 Đối phương đã từ chối hoặc rời phòng.'), (() => {
         const b = el('button', 'px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white shrink-0', 'Rời phòng');
         b.onclick = endAndExitMatch; return b;
       })());
@@ -2379,8 +2491,9 @@ function renderLcMatchRoom(wrap, mid) {
     } else if (unlocked) {
       clearInterval(lcMatchTimer);
       $('lcmClock').textContent = '∞';
+      if ($('lcmInp')) { $('lcmInp').disabled = false; $('lcmInp').placeholder = 'Nhắn tin...'; }
       banner.className = 'px-3.5 py-2 bg-emerald-500/20 border-b border-emerald-500/35 text-xs text-emerald-300 font-bold flex items-center justify-between gap-2 shrink-0';
-      banner.replaceChildren(el('span', '', '🎉 Cả hai cùng thích nhau! Đã mở khóa danh tính.'), (() => {
+      banner.replaceChildren(el('span', '', m.direct ? '🎉 Cả hai cùng thích nhau! Đã mở khóa trò chuyện không giới hạn.' : '🎉 Cả hai cùng thích nhau! Đã mở khóa danh tính.'), (() => {
         const b = el('button', 'px-3 py-1 rounded-lg bg-emerald-600 text-white shrink-0', '💬 Qua Đoạn chat');
         b.onclick = () => { clearInterval(lcMatchTimer); mRef.off('value', onVal); stopLcVoice(); lcActiveMatchId = null; openChat(peerUid); };
         return b;
@@ -2391,14 +2504,24 @@ function renderLcMatchRoom(wrap, mid) {
     } else if (iLiked) {
       banner.className = 'px-3.5 py-2 bg-violet-500/20 border-b border-violet-400/30 text-xs text-violet-200 font-bold text-center shrink-0';
       banner.textContent = '💖 Bạn đã nhấn Thích — Đang chờ đối phương phản hồi...';
+    } else if (isExpired) {
+      banner.className = 'px-3.5 py-2 bg-amber-500/20 border-b border-amber-400/35 text-xs text-amber-200 font-bold flex items-center justify-between gap-2 shrink-0';
+      const acts = el('div', 'flex items-center gap-1.5 shrink-0');
+      const lk = el('button', 'px-2.5 py-1 rounded-lg bg-rose-600 text-white', '❤️ Thích');
+      lk.onclick = () => mRef.child(`likes/${me.uid}`).set(true);
+      const lv = el('button', 'px-2.5 py-1 rounded-lg bg-white/15 text-white', 'Rời phòng');
+      lv.onclick = endAndExitMatch;
+      acts.append(lk, lv);
+      banner.replaceChildren(el('span', '', '⏱️ Đã hết thời gian!'), acts);
+      if ($('lcmInp')) { $('lcmInp').disabled = true; $('lcmInp').placeholder = 'Hết giờ! Nhấn ❤️ Thích để mở kết nối...'; }
     } else {
       banner.className = 'hidden';
     }
 
     // Chuyển qua lại giữa Màn hình Gọi thoại 7p & Nhắn tin
-    $('lcmPeerCallAv').replaceChildren(unlocked ? makeAvatar(peerUid, 'w-20 h-20 sm:w-24 sm:h-24 text-3xl', false) : makeLcAvatar(peerUid, 'w-20 h-20 sm:w-24 sm:h-24 text-3xl', false, true));
-    $('lcmPeerCallName').textContent = unlocked ? (users[peerUid]?.name || pProf.alias) : pProf.anonAlias;
-    $('lcmMyCallAv').replaceChildren(unlocked ? makeAvatar(me.uid, 'w-20 h-20 sm:w-24 sm:h-24 text-3xl', false) : makeLcAvatar(me.uid, 'w-20 h-20 sm:w-24 sm:h-24 text-3xl', false, true));
+    $('lcmPeerCallAv').replaceChildren(peerAvNode('w-20 h-20 sm:w-24 sm:h-24 text-3xl', false));
+    $('lcmPeerCallName').textContent = peerDispName;
+    $('lcmMyCallAv').replaceChildren(unlocked ? makeAvatar(me.uid, 'w-20 h-20 sm:w-24 sm:h-24 text-3xl', false) : makeLcAvatar(me.uid, 'w-20 h-20 sm:w-24 sm:h-24 text-3xl', showDirect, !showDirect));
     $('lcmVoiceStage').classList.toggle('hidden', !isVoiceCall || voiceChatOpen);
     $('lcmChatWrap').classList.toggle('hidden', isVoiceCall && !voiceChatOpen);
 
@@ -2417,7 +2540,7 @@ function renderLcMatchRoom(wrap, mid) {
       if (!isFirstSnap && !isMe && isVoiceCall && !voiceChatOpen) {
         voiceUnread++;
         lastPeerMsgTxt = msg.text || '';
-        const sender = unlocked ? (users[peerUid]?.name || pProf.anonAlias) : pProf.anonAlias;
+        const sender = unlocked ? (users[peerUid]?.name || pProf.alias) : (showDirect ? pProf.alias : pProf.anonAlias);
         showToast(`💬 ${sender}: ${lastPeerMsgTxt}`, 'blue');
         if (typeof playRingtoneId === 'function') playRingtoneId('default');
       }
@@ -3478,7 +3601,16 @@ function openLcCreatePostModal(editSrc = null, autoAction = null, defaultLoc = '
 function openLcAvatarModal() {
   $('lcAvModal')?.remove();
   const cur = getLcProfile(me.uid);
-  let selEm = cur.emoji, selBg = cur.bg;
+  let selEm = cur.emoji, selBg = cur.bg, voiceData = cur.voiceCard || '';
+  let vcMr = null, vcChunks = [], vcStream = null, vcTimer = 0, vcSec = 0, vcPreviewAu = null;
+
+  const stopVcResources = () => {
+    clearInterval(vcTimer);
+    if (vcMr && vcMr.state === 'recording') { try { vcMr.onstop = null; vcMr.stop(); } catch (_) {} }
+    if (vcStream) { vcStream.getTracks().forEach(t => t.stop()); vcStream = null; }
+    if (vcPreviewAu) { vcPreviewAu.pause(); vcPreviewAu = null; }
+  };
+
   const ov = el('div', 'fixed inset-0 z-[115] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3');
   ov.id = 'lcAvModal';
   const card = el('div', 'glass-card w-full max-w-md p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto');
@@ -3490,10 +3622,73 @@ function openLcAvatarModal() {
       <select id="lcaGen" class="bg-[#242526] border border-white/15 rounded-xl px-3 py-2 text-xs outline-none"><option>Nam</option><option>Nữ</option><option>Khác</option></select>
       <select id="lcaReg" class="bg-[#242526] border border-white/15 rounded-xl px-3 py-2 text-xs outline-none"><option>Miền Bắc</option><option>Miền Trung</option><option>Miền Nam</option></select>
     </div>
+    <div class="p-3 rounded-2xl bg-[#242526] border border-white/10 space-y-2">
+      <div class="text-xs font-bold text-gray-300 flex items-center justify-between">
+        <span>🎙️ Thẻ giọng nói (hiển thị ở Phát hiện)</span>
+        <span id="lcaVcState" class="text-[11px] text-violet-400"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" id="lcaVcRec" class="flex-1 py-2 rounded-xl bg-violet-600/25 hover:bg-violet-600/40 text-violet-200 text-xs font-bold">🎙️ Ghi âm (tối đa 15s)</button>
+        <button type="button" id="lcaVcPlay" class="hidden px-3.5 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 text-xs font-bold">▶ Nghe thử</button>
+        <button type="button" id="lcaVcDel" class="hidden px-3 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-400 text-xs font-bold">Xóa</button>
+      </div>
+    </div>
     <button type="button" id="lcaSave" class="w-full py-2.5 rounded-xl bg-violet-600 text-white font-bold text-sm">Lưu hồ sơ ẩn danh</button>`;
   ov.append(card); document.body.append(ov);
+
   $('lcaAlias').value = cur.alias; $('lcaGen').value = cur.gender; $('lcaReg').value = cur.region;
   $('lcaGen')._syncUI?.(); $('lcaReg')._syncUI?.();
+
+  const syncVcUI = () => {
+    const isRec = !!(vcMr && vcMr.state === 'recording');
+    $('lcaVcRec').textContent = isRec ? `⏹️ Dừng (${vcSec}s / 15s)` : (voiceData ? '🎙️ Ghi lại' : '🎙️ Ghi âm (tối đa 15s)');
+    $('lcaVcRec').className = `flex-1 py-2 rounded-xl text-xs font-bold ${isRec ? 'bg-rose-600 text-white animate-pulse' : 'bg-violet-600/25 hover:bg-violet-600/40 text-violet-200'}`;
+    $('lcaVcPlay').classList.toggle('hidden', !voiceData || isRec);
+    $('lcaVcDel').classList.toggle('hidden', !voiceData || isRec);
+    $('lcaVcState').textContent = isRec ? 'Đang thu âm...' : (voiceData ? '✓ Đã có thẻ giọng nói' : 'Chưa ghi');
+  };
+  syncVcUI();
+
+  $('lcaVcRec').onclick = async () => {
+    if (vcMr && vcMr.state === 'recording') {
+      clearInterval(vcTimer);
+      vcMr.stop();
+      return;
+    }
+    if (vcPreviewAu) { vcPreviewAu.pause(); vcPreviewAu = null; }
+    try {
+      vcStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      vcMr = new MediaRecorder(vcStream); vcChunks = []; vcSec = 0;
+      vcMr.ondataavailable = e => { if (e.data.size) vcChunks.push(e.data); };
+      vcMr.onstop = () => {
+        if (vcStream) { vcStream.getTracks().forEach(t => t.stop()); vcStream = null; }
+        const r = new FileReader();
+        r.onload = () => { voiceData = r.result; syncVcUI(); };
+        r.readAsDataURL(new Blob(vcChunks, { type: vcMr.mimeType || 'audio/webm' }));
+      };
+      vcMr.start();
+      syncVcUI();
+      vcTimer = setInterval(() => {
+        vcSec++; syncVcUI();
+        if (vcSec >= 15 && vcMr && vcMr.state === 'recording') { clearInterval(vcTimer); vcMr.stop(); }
+      }, 1000);
+    } catch (_) { showToast('Vui lòng cấp quyền Micro để ghi Thẻ giọng nói', 'amber'); }
+  };
+
+  $('lcaVcPlay').onclick = () => {
+    if (!voiceData) return;
+    if (vcPreviewAu) { vcPreviewAu.pause(); vcPreviewAu = null; $('lcaVcPlay').textContent = '▶ Nghe thử'; return; }
+    vcPreviewAu = new Audio(voiceData);
+    $('lcaVcPlay').textContent = '⏸ Dừng';
+    vcPreviewAu.onended = () => { vcPreviewAu = null; if ($('lcaVcPlay')) $('lcaVcPlay').textContent = '▶ Nghe thử'; };
+    vcPreviewAu.play().catch(() => {});
+  };
+
+  $('lcaVcDel').onclick = () => {
+    if (vcPreviewAu) { vcPreviewAu.pause(); vcPreviewAu = null; }
+    voiceData = ''; syncVcUI();
+  };
+
   const draw = () => {
     $('lcaGrid').replaceChildren(...LC_AVATARS.map(([em, bg]) => {
       const b = el('button', `h-11 rounded-full flex items-center justify-center text-xl border-2 ${selEm === em ? 'border-white scale-110' : 'border-transparent'}`, em);
@@ -3503,12 +3698,20 @@ function openLcAvatarModal() {
     }));
   };
   draw();
-  $('lcaClose').onclick = () => ov.remove();
+
+  const closeModalAll = () => { stopVcResources(); ov.remove(); };
+  $('lcaClose').onclick = closeModalAll;
   $('lcaSave').onclick = async () => {
+    stopVcResources();
     await root.child(`litchat/profiles/${me.uid}`).update({
-      alias: $('lcaAlias').value.trim() || cur.alias, emoji: selEm, bg: selBg, gender: $('lcaGen').value, region: $('lcaReg').value
+      alias: $('lcaAlias').value.trim() || cur.alias,
+      emoji: selEm,
+      bg: selBg,
+      gender: $('lcaGen').value,
+      region: $('lcaReg').value,
+      voiceCard: voiceData || null
     });
     ov.remove(); showToast('Đã cập nhật hồ sơ LitChat!', 'emerald');
   };
-  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.onclick = e => { if (e.target === ov) closeModalAll(); };
 }
