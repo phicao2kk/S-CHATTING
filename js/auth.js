@@ -49,6 +49,119 @@ const checkFgStrong=bindStrengthMeter('fgNewPass','fgStrengthBox','fgPassBars','
 
 /* REGISTRATION DOB PICKERS & VALIDATION */
 const nowYear=new Date().getFullYear();
+function openCalendarDobPicker({day=14,month=8,year=nowYear-18,minYear=1920,maxYear=nowYear,onPick}){
+  $('u431Modal')?.remove();
+  let selD=+day||14, selM=+month||8, selY=+year||(nowYear-18);
+  let viewM=selM, viewY=selY, pane='days';
+  const rm=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const WD=['CN','T2','T3','T4','T5','T6','T7'];
+
+  const ov=el('div','fixed inset-0 z-[130] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3');
+  ov.id='u431Modal';
+  const card=el('div','u431-c space-y-2.5');
+  card.style.animation='popIn .18s var(--ux-spring)';
+  card.innerHTML=`
+    <div class="u431-hd">
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="u431MonBtn" class="u431-ym-btn"></button>
+        <button type="button" id="u431YrBtn" class="u431-ym-btn"></button>
+      </div>
+      <div class="flex items-center gap-0.5">
+        <button type="button" id="u431Prev" class="u431-nav" aria-label="Tháng trước"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+        <button type="button" id="u431Next" class="u431-nav" aria-label="Tháng sau"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+      </div>
+    </div>
+    <div id="u431DaysPane">
+      <div class="u431-wk">${WD.map(w=>`<span>${w}</span>`).join('')}</div>
+      <div class="u431-gw"><i id="u431Sel" class="u431-sel"></i><div id="u431Grid" class="u431-g"></div></div>
+    </div>
+    <div id="u431YmPane" class="hidden u431-ym-grid"></div>
+    <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2 text-xs">
+      <span id="u431AgeLbl" class="font-bold text-gray-300"></span>
+      <div class="flex gap-1.5">
+        <button type="button" id="u431Cancel" class="px-3 py-1.5 rounded-lg bg-[#242526] text-gray-300 font-bold">Hủy</button>
+        <button type="button" id="u431Ok" class="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-bold">Xong</button>
+      </div>
+    </div>`;
+  ov.append(card); document.body.append(ov);
+
+  const monB=$('u431MonBtn'), yrB=$('u431YrBtn'), grid=$('u431Grid'), selEl=$('u431Sel');
+  const syncAge=()=>{
+    const age=calcAge(selD,selM,selY);
+    $('u431AgeLbl').textContent=`${selD}/${selM}/${selY} · ${age} tuổi`;
+    $('u431AgeLbl').className=`font-bold ${age<13?'text-rose-400':'text-blue-400'}`;
+  };
+  const moveSel=(jump)=>{
+    const b=(viewY===selY&&viewM===selM)?grid.querySelector(`[data-day="${selD}"]`):null;
+    selEl.classList.toggle('is-jump',!!jump);
+    if(b){ selEl.style.setProperty('--sx',b.offsetLeft+'px'); selEl.style.setProperty('--sy',b.offsetTop+'px'); }
+    selEl.style.setProperty('--ss',b?1:0);
+    if(jump){ void selEl.offsetWidth; selEl.classList.remove('is-jump'); }
+  };
+  const drawDays=(dir=0)=>{
+    pane='days';
+    $('u431DaysPane').classList.remove('hidden'); $('u431YmPane').classList.add('hidden');
+    monB.classList.remove('is-on'); yrB.classList.remove('is-on');
+    monB.innerHTML=`<span>Tháng ${viewM}</span><i class="fas fa-caret-down text-[10px] opacity-70"></i>`;
+    yrB.innerHTML=`<span>${viewY}</span><i class="fas fa-caret-down text-[10px] opacity-70"></i>`;
+    const off=new Date(viewY,viewM-1,1).getDay(), n=new Date(viewY,viewM,0).getDate();
+    let html='';
+    for(let i=0;i<42;i++){
+      const d=i-off+1;
+      if(d<1||d>n){ html+='<span></span>'; continue; }
+      const isS=(viewY===selY&&viewM===selM&&d===selD);
+      html+=`<button type="button" class="u431-d" data-day="${d}" aria-selected="${isS}">${d}</button>`;
+    }
+    grid.innerHTML=html;
+    $('u431Prev').disabled=(viewY===minYear&&viewM===1);
+    $('u431Next').disabled=(viewY===maxYear&&viewM===12);
+    grid.classList.remove('is-l','is-r');
+    if(dir&&!rm){ void grid.offsetWidth; grid.classList.add(dir>0?'is-l':'is-r'); }
+    requestAnimationFrame(()=>moveSel(true));
+    syncAge();
+  };
+  const drawMonths=()=>{
+    pane='months';
+    $('u431DaysPane').classList.add('hidden'); $('u431YmPane').classList.remove('hidden');
+    monB.classList.add('is-on'); yrB.classList.remove('is-on');
+    const ym=$('u431YmPane'); ym.className='u431-ym-grid !grid-cols-3'; ym.replaceChildren();
+    for(let m=1;m<=12;m++){
+      const b=el('button',`u431-ym-it ${m===viewM?'is-cur':''}`,`Tháng ${m}`); b.type='button';
+      b.onclick=()=>{ viewM=m; selM=m; selD=Math.min(selD,new Date(viewY,viewM,0).getDate()); drawDays(0); };
+      ym.append(b);
+    }
+  };
+  const drawYears=()=>{
+    pane='years';
+    $('u431DaysPane').classList.add('hidden'); $('u431YmPane').classList.remove('hidden');
+    yrB.classList.add('is-on'); monB.classList.remove('is-on');
+    const ym=$('u431YmPane'); ym.className='u431-ym-grid'; ym.replaceChildren();
+    let curBtn=null;
+    for(let y=maxYear;y>=minYear;y--){
+      const b=el('button',`u431-ym-it ${y===viewY?'is-cur':''}`,String(y)); b.type='button';
+      if(y===viewY) curBtn=b;
+      b.onclick=()=>{ viewY=y; selY=y; selD=Math.min(selD,new Date(viewY,viewM,0).getDate()); drawDays(0); };
+      ym.append(b);
+    }
+    if(curBtn) requestAnimationFrame(()=>curBtn.scrollIntoView({block:'center'}));
+  };
+
+  monB.onclick=()=>pane==='months'?drawDays(0):drawMonths();
+  yrB.onclick=()=>pane==='years'?drawDays(0):drawYears();
+  $('u431Prev').onclick=()=>{ if(viewM===1){ if(viewY>minYear){viewY--;viewM=12;} }else viewM--; drawDays(-1); };
+  $('u431Next').onclick=()=>{ if(viewM===12){ if(viewY<maxYear){viewY++;viewM=1;} }else viewM++; drawDays(1); };
+  grid.onclick=e=>{
+    const b=e.target.closest('.u431-d'); if(!b)return;
+    selD=+b.dataset.day; selM=viewM; selY=viewY;
+    grid.querySelectorAll('.u431-d').forEach(x=>x.setAttribute('aria-selected',String(+x.dataset.day===selD)));
+    moveSel(false); syncAge();
+  };
+  $('u431Cancel').onclick=()=>ov.remove();
+  $('u431Ok').onclick=()=>{ ov.remove(); onPick&&onPick({day:selD,month:selM,year:selY}); };
+  ov.onclick=e=>{ if(e.target===ov)ov.remove(); };
+  drawDays(0);
+}
+
 function fillDobSelects(dayId,monthId,yearId,onChange){
   const dSel=$(dayId), mSel=$(monthId), ySel=$(yearId);
   if(!dSel||!mSel||!ySel)return;
@@ -68,6 +181,27 @@ function fillDobSelects(dayId,monthId,yearId,onChange){
   mSel.value=8; ySel.value=nowYear-18; syncDays(); dSel.value=14;
   dSel._syncUI?.(); mSel._syncUI?.(); ySel._syncUI?.();
   mSel.onchange=syncDays; ySel.onchange=syncDays; dSel.onchange=()=>onChange&&onChange();
+
+  const gridWrap=dSel.closest('.grid');
+  if(gridWrap&&!gridWrap.previousElementSibling?.classList?.contains('dob-cal-btn')){
+    gridWrap.classList.add('hidden');
+    const trig=el('button','dob-cal-btn w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--ux-surface-2)] border border-white/15 hover:border-blue-500 text-sm font-bold text-left');
+    trig.type='button';
+    const syncTrig=()=>{
+      const d=+(dSel.value||14), m=+(mSel.value||8), y=+(ySel.value||(nowYear-18)), age=calcAge(d,m,y);
+      trig.innerHTML=`<span class="inline-flex items-center gap-2"><i class="fas fa-calendar-alt text-blue-400"></i><span>${d} tháng ${m}, ${y}</span></span><span class="text-xs font-semibold ${age<13?'text-rose-400':'text-gray-400'}">${age} tuổi ▾</span>`;
+    };
+    trig.onclick=()=>openCalendarDobPicker({
+      day:+dSel.value, month:+mSel.value, year:+ySel.value,
+      onPick:({day,month,year})=>{
+        ySel.value=year; mSel.value=month; syncDays(); dSel.value=day;
+        dSel._syncUI?.(); mSel._syncUI?.(); ySel._syncUI?.();
+        syncTrig(); onChange&&onChange();
+      }
+    });
+    syncTrig();
+    gridWrap.before(trig);
+  }
 }
 function calcAge(d,m,y){
   const t=new Date(); let age=t.getFullYear()-y;

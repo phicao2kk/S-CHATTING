@@ -680,3 +680,58 @@ input,textarea,[contenteditable="true"]{
 .cpe-vslider{writing-mode:vertical-lr;direction:rtl;-webkit-appearance:none;appearance:none;width:28px;height:170px;background:none}
 .cpe-vslider::-webkit-slider-runnable-track{width:4px;border-radius:999px;background:rgba(255,255,255,.35)}
 .cpe-vslider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-left:-7px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+
+/* #431 Calendar Date Picker + Chọn nhanh Năm/Tháng */
+.u431-c{width:min(324px,92vw);padding:14px;border-radius:22px;background:var(--ux-surface);border:1px solid var(--ux-line-2);box-shadow:0 24px 50px -18px var(--ux-shadow-strong)}
+.u431-hd{display:flex;align-items:center;justify-content:space-between;gap:4px;height:36px}
+.u431-ym-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:10px;background:var(--ux-surface-2);border:1px solid var(--ux-line);font-size:13.5px;font-weight:800;color:var(--ux-ink);transition:background .15s,border-color .15s}
+.u431-ym-btn:hover,.u431-ym-btn.is-on{background:var(--ux-accent-soft);border-color:var(--ux-accent);color:var(--ux-accent)}
+.u431-nav{width:32px;height:32px;padding:0;border:0;border-radius:10px;display:grid;place-items:center;background:none;color:var(--ux-ink-2);transition:background .15s,transform .25s var(--ux-spring)}
+.u431-nav:hover:not(:disabled){background:var(--ux-surface-2);color:var(--ux-ink)}
+.u431-nav:active:not(:disabled){transform:scale(.86)}
+.u431-nav:disabled{opacity:.25;cursor:default}
+.u431-nav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.u431-wk,.u431-g{display:grid;grid-template-columns:repeat(7,1fr)}
+.u431-wk{margin-top:8px}
+.u431-wk span{height:24px;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--ux-ink-3)}
+.u431-gw{position:relative;overflow:hidden;margin-top:2px}
+.u431-g{position:relative;grid-template-rows:repeat(6,34px)}
+.u431-g.is-l{animation:u431-l .38s cubic-bezier(.25,1,.4,1)}
+.u431-g.is-r{animation:u431-r .38s cubic-bezier(.25,1,.4,1)}
+@keyframes u431-l{from{opacity:0;transform:translateX(38px)}}
+@keyframes u431-r{from{opacity:0;transform:translateX(-38px)}}
+.u431-sel{position:absolute;left:0;top:0;width:34px;height:34px;border-radius:50%;background:var(--ux-accent);box-shadow:0 6px 14px -6px var(--ux-accent);transform:translate(var(--sx,0px),var(--sy,0px)) scale(var(--ss,0));transition:transform .46s cubic-bezier(.3,1.45,.5,1);pointer-events:none}
+.u431-sel.is-jump{transition:none}
+.u431-d{position:relative;z-index:1;justify-self:center;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:none;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ux-ink);transition:color .2s,background-color .15s}
+.u431-d:hover:not(:disabled):not([aria-selected="true"]){background:var(--ux-surface-2)}
+.u431-d:disabled{color:var(--ux-ink-3);opacity:.35;cursor:default}
+.u431-d[aria-selected="true"]{color:var(--ux-accent-ink);font-weight:800}
+.u431-ym-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-height:224px;overflow-y:auto;padding:4px 2px}
+.u431-ym-it{height:36px;border-radius:10px;border:1px solid var(--ux-line);background:var(--ux-surface-2);font-size:12.5px;font-weight:700;color:var(--ux-ink);transition:background .15s,border-color .15s}
+.u431-ym-it:hover{border-color:var(--ux-accent)}
+.u431-ym-it.is-cur{background:var(--ux-accent);border-color:var(--ux-accent);color:var(--ux-accent-ink)}
+
+/* #333 Voice Recorder + Live Waveform + Trash Cancel */
+.u333-form{position:relative;overflow:visible}
+.u333-form.is-rec > :not(.u333-rec-ov):not(.u333-mic):not(.u333-trash):not(.u333-bl){opacity:0;pointer-events:none}
+.u333-rec-ov{position:absolute;left:8px;right:104px;top:4px;bottom:4px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:999px;background:var(--ux-surface-2);opacity:0;pointer-events:none;transition:opacity .18s;z-index:5}
+.u333-form.is-rec .u333-rec-ov{opacity:1;pointer-events:auto}
+.u333-dot{width:8px;height:8px;border-radius:50%;background:var(--ux-danger);flex:none;animation:u333-blink 1s steps(2) infinite}
+@keyframes u333-blink{50%{opacity:.25}}
+.u333-tm{font:700 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--ux-ink);flex:none}
+.u333-wv{flex:1;display:flex;align-items:center;justify-content:flex-end;gap:2px;height:24px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 28%);mask-image:linear-gradient(90deg,transparent,#000 28%)}
+.u333-wv b{flex:none;width:2.5px;border-radius:2px;background:var(--ux-accent)}
+.u333-cx{font-size:11px;font-weight:700;color:var(--ux-ink-3);white-space:nowrap;flex:none;opacity:var(--o,1)}
+.u333-trash{position:absolute;left:12px;top:50%;width:26px;height:28px;margin-top:-14px;opacity:0;pointer-events:none;z-index:8;transform-origin:50% 100%}
+.u333-trash svg{width:100%;height:100%;fill:none;stroke:var(--ux-danger);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.u333-trash .bd{fill:color-mix(in srgb,var(--ux-danger) 14%,transparent)}
+.u333-trash .lid{transform-box:view-box;transform-origin:3.5px 8px}
+.u333-bl{position:absolute;left:13px;top:50%;width:26px;height:13px;margin-top:-6.5px;border-radius:7px;background:repeating-linear-gradient(90deg,transparent 0 4px,rgba(255,255,255,.9) 4px 6px) 2px 2.5px/22px 8px no-repeat,var(--ux-danger);opacity:0;pointer-events:none;z-index:9}
+.u333-mic{position:relative;touch-action:none;transition:transform .3s var(--ux-spring),color .2s,background-color .2s}
+.u333-form.is-rec .u333-mic{transform:translateX(var(--dx,0px)) scale(1.38);width:32px;height:32px;border-radius:50%;background:var(--ux-danger)!important;color:#fff!important;display:inline-flex;align-items:center;justify-content:center;z-index:10}
+.u333-mic::before{content:"";position:absolute;inset:-5px;border-radius:50%;background:var(--ux-danger);opacity:0;transform:scale(calc(.9 + var(--lv,0) * .5));pointer-events:none}
+.u333-form.is-rec .u333-mic::before{opacity:.24}
+.u333-vm{display:flex;align-items:center;gap:8px;padding:3px 2px;min-width:136px;max-width:100%}
+.u333-vm .w{display:flex;align-items:center;gap:2px;height:20px;flex:1;cursor:pointer}
+.u333-vm .w b{width:2.5px;border-radius:2px;background:currentColor;opacity:.35;transition:opacity .12s}
+.u333-vm .w b.on{opacity:1}
