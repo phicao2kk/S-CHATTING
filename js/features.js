@@ -88,7 +88,8 @@ async function fetchRadarRoadDistances(){
     batch.forEach((x,i)=>{
       const d=dists[i+1], t=durs[i+1];
       if(typeof d==='number'&&isFinite(d)){
-        _roadDistCache[x.k]={km:d/1000,min:Math.max(1,Math.round((t||0)/60))};
+        const rKm=d/1000, osrmM=Math.round((t||0)/60), avgSpd=rKm>=3?46:30;
+        _roadDistCache[x.k]={km:rKm,min:Math.max(1,osrmM,Math.round((rKm/avgSpd)*60))};
       }
     });
   }catch(_){}
@@ -143,9 +144,10 @@ function renderRadarBlips(revealAll){
       blip.classList.add('on'); drawRadarLine(x,y,lineCol);
       const pd=$('radarPairDist');
       if(pd){
+        const fmtDur=m=>m>=60?`${Math.floor(m/60)}g ${m%60?String(m%60).padStart(2,'0')+'p':''}`.trim():`${m}p`;
         const gIcon=u.gender==='Nam'?'<i class="fas fa-mars text-sky-400"></i>':(u.gender==='Nữ'?'<i class="fas fa-venus text-pink-400"></i>':'');
-        const gpsTime=u.geo?.at?` · GPS ${fmtTime(u.geo.at)}`:'';
-        const distInfo=km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${roadMin}p)`:''}${gpsTime}`:`📍 Cách ${distText}${gpsTime}`):'Chưa bật GPS';
+        const gpsTime=u.geo?.at?` · ${fmtTime(u.geo.at)}`:'';
+        const distInfo=km!=null?(isRoad?`🚗 ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}${gpsTime}`:`📍 ${distText}${gpsTime}`):'Chưa bật GPS';
         pd.className='flex items-center justify-between gap-2 text-left bg-[#242526] border border-white/15 rounded-2xl px-3 py-2.5';
         pd.replaceChildren();
         const l=el('div','flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
@@ -168,18 +170,6 @@ function renderRadarBlips(revealAll){
         pfB.type='button'; pfB.onclick=()=>openProfilePage(uid);
         r.append(msgB,pfB); pd.append(l,r);
         pd.classList.remove('hidden');
-
-        if(myGeo&&u.geo&&km!=null&&km>=0.4){
-          try{
-            const res=await fetch(`https://router.project-osrm.org/route/v1/driving/${myGeo.lon},${myGeo.lat};${u.geo.lon},${u.geo.lat}?overview=false`);
-            const j=await res.json();
-            const rt=j.routes?.[0];
-            if(rt&&rt.distance&&document.body.contains(subEl)){
-              const roadKm=(rt.distance/1000).toFixed(1), mins=Math.max(1,Math.round((rt.duration||0)/60));
-              subEl.textContent=`📍 Chim bay ${distText} · 🚗 Đường bộ ${roadKm} km (~${mins}p)`;
-            }
-          }catch(_){}
-        }
       }
     };
     circle.append(blip);
@@ -209,7 +199,8 @@ function renderRadarBlips(revealAll){
       const distText=fmtDist(km);
       const card=el('div','p-3 rounded-xl bg-[#242526] border border-white/10 flex items-center justify-between gap-2');
       const l=el('div','flex items-center gap-2.5 min-w-0 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
-      const subLbl=km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${roadMin}p)`:''}`:`📍 Cách bạn ${distText}`):'📍 Chưa bật GPS';
+      const fmtDur=m=>m>=60?`${Math.floor(m/60)}g ${m%60?String(m%60).padStart(2,'0')+'p':''}`.trim():`${m}p`;
+      const subLbl=km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}`:`📍 Cách bạn ${distText}`):'📍 Chưa bật GPS';
       l.append(makeAvatar(uid,'w-10 h-10 text-sm'), (()=>{const m=el('div','min-w-0'); m.append(el('div','text-sm font-bold truncate',u.name||'Người dùng'),el('div',`text-[11px] font-semibold ${km!=null?'text-emerald-400':'text-gray-400'}`,subLbl)); return m;})());
       const btns=el('div','flex gap-1.5 shrink-0');
       const chatB=el('button','px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold','Nhắn'); chatB.onclick=()=>openChat(uid);
