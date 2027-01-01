@@ -17,11 +17,11 @@ function updateRadarRangeUI(){
   const fmtRng=v=>v>=1?`${v} km`:`${Math.round(v*1000)} m`;
   const txt=radarRangeKm>0?fmtRng(radarRangeKm):'Tất cả';
   if($('radarRangeBadge')) $('radarRangeBadge').textContent=txt;
-  if($('radarRangeSelect')) $('radarRangeSelect').value=String(radarRangeKm);
+  if($('radarRangeSelect')){ $('radarRangeSelect').value=String(radarRangeKm); $('radarRangeSelect')._syncUI?.(); }
   if($('radarMaxBadge')) $('radarMaxBadge').textContent=`${radarMaxBlips} người`;
-  if($('radarMaxSelect')) $('radarMaxSelect').value=String(radarMaxBlips);
+  if($('radarMaxSelect')){ $('radarMaxSelect').value=String(radarMaxBlips); $('radarMaxSelect')._syncUI?.(); }
   if($('radarGenderBadge')) $('radarGenderBadge').textContent=radarGender==='all'?'Cả hai':radarGender;
-  if($('radarGenderSelect')) $('radarGenderSelect').value=radarGender;
+  if($('radarGenderSelect')){ $('radarGenderSelect').value=radarGender; $('radarGenderSelect')._syncUI?.(); }
   if($('radarRingOuterLbl')) $('radarRingOuterLbl').textContent=radarRangeKm>0?fmtRng(radarRangeKm):'∞';
   if($('radarRingInnerLbl')) $('radarRingInnerLbl').textContent=radarRangeKm>0?fmtRng(radarRangeKm/2):'';
 }
@@ -29,19 +29,20 @@ function setRadarRange(km){
   radarRangeKm=km; radarPage=0; radarListLimit=12;
   updateRadarRangeUI();
   $('radarPairDist')?.classList.add('hidden');
-  renderRadarBlips(true);
+  runRadarScan(true);
 }
 function setRadarMax(n){
   radarMaxBlips=Math.max(1,n||6); radarPage=0;
   localStorage.setItem('radarMaxBlips',String(radarMaxBlips));
   updateRadarRangeUI();
-  renderRadarBlips(true);
+  runRadarScan(true);
 }
 function setRadarGender(g){
   radarGender=g||'all'; radarPage=0; radarListLimit=12;
   localStorage.setItem('radarGender',radarGender);
   updateRadarRangeUI();
-  renderRadarBlips(true);
+  $('radarPairDist')?.classList.add('hidden');
+  runRadarScan(true);
 }
 function autoGpsAndScan(){
   if(!navigator.geolocation){ $('radarStatus').textContent='Thiết bị không hỗ trợ GPS — đang quét theo danh sách...'; runRadarScan(); return; }
@@ -170,16 +171,19 @@ function drawRadarLine(x,y){
   ln.setAttribute('stroke','#51CF66'); ln.setAttribute('stroke-width','2'); ln.setAttribute('stroke-dasharray','4 4');
   $('radarLines').replaceChildren(ln);
 }
-function runRadarScan(){
-  if(radarScanning)return; radarScanning=true;
+let _radarRaf=0;
+function runRadarScan(fast=false){
+  cancelAnimationFrame(_radarRaf);
+  radarScanning=true;
   const box=$('radarBox'), sw=$('radarSweep');
   box.classList.add('is-scan'); $('radarBtnText').textContent='Đang quét...';
-  $('radarStatus').textContent=`Đang quét tín hiệu trong phạm vi ${radarRangeKm>0?radarRangeKm+' km':'toàn bộ'}...`;
-  const t0=performance.now();
+  const gTxt=radarGender==='all'?'':` (${radarGender})`;
+  $('radarStatus').textContent=`Đang quét${gTxt} trong phạm vi ${radarRangeKm>0?radarRangeKm+' km':'toàn bộ'}...`;
+  const t0=performance.now(), maxDeg=fast?360:720, dur=fast?900:1400;
   (function frame(now){
     if(viewMode!=='radar'){ radarScanning=false; box.classList.remove('is-scan'); return; }
-    const deg=((now-t0)/1500)*360; sw.style.transform=`rotate(${deg%360}deg)`;
-    if(deg<720) requestAnimationFrame(frame);
+    const deg=((now-t0)/dur)*360; sw.style.transform=`rotate(${deg%360}deg)`;
+    if(deg<maxDeg) _radarRaf=requestAnimationFrame(frame);
     else{ radarScanning=false; box.classList.remove('is-scan'); $('radarBtnText').textContent='Quét lại'; renderRadarBlips(true); }
   })(t0);
 }
@@ -424,15 +428,22 @@ async function setDatingGenderFilter(g){
   if(!users[me.uid]) users[me.uid]={};
   if(!users[me.uid].datingProfile) users[me.uid].datingProfile={active:true};
   users[me.uid].datingProfile.lookingFor=g;
-  await root.child(`users/${me.uid}/datingProfile/lookingFor`).set(g).catch(()=>{});
-  buildDatingDeck();
+  const deck=$('datingDeck');
+  if(deck){ deck.style.transition='opacity .16s'; deck.style.opacity='0.35'; }
+  root.child(`users/${me.uid}/datingProfile/lookingFor`).set(g).catch(()=>{});
+  setTimeout(()=>{
+    buildDatingDeck();
+    if(deck) deck.style.opacity='1';
+    const lbl=g==='Mọi người'?'Cả hai':`Tìm ${g}`;
+    showToast(`💘 Đang hiển thị: ${lbl} (${dtItems.length} hồ sơ)`,'blue');
+  },160);
 }
 function buildDatingDeck(){
   const deck=$('datingDeck'), myLikes=users[me.uid]?.datingLikes||{}, myDp=users[me.uid]?.datingProfile||{}, myGeo=users[me.uid]?.geo;
   const wantG=myDp.lookingFor||'Mọi người';
   document.querySelectorAll('#dtGenderFilterBar [data-dtg]').forEach(b=>{
     const on=b.dataset.dtg===wantG;
-    b.className=`px-3.5 py-1.5 rounded-full transition ${on?'bg-blue-600 text-white shadow':'bg-[#242526] text-gray-300 hover:bg-white/10'}`;
+    b.className=`px-3.5 py-1.5 rounded-full inline-flex items-center justify-center gap-1.5 transition ${on?'bg-blue-600 text-white shadow':'bg-[#242526] text-gray-300 hover:bg-white/10'}`;
   });
   deck.querySelectorAll('.u053-c').forEach(x=>x.remove());
   dtItems=Object.keys(users).filter(uid=>{

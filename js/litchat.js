@@ -2112,7 +2112,8 @@ function openLcFilterModal() {
   ov.append(card); document.body.append(ov);
   const draw = () => {
     $('lcfG').replaceChildren(...['Nam', 'Nữ', 'Cả hai'].map(g => {
-      const b = el('button', `py-3 rounded-xl text-xs font-bold border ${tg === g ? 'bg-violet-600/20 border-violet-500 text-violet-300' : 'bg-[#242526] border-white/10'}`, g === 'Nam' ? '♂ Nam' : (g === 'Nữ' ? '♀ Nữ' : '⇄ Cả hai'));
+      const b = el('button', `py-3 rounded-xl text-xs font-bold border inline-flex items-center justify-center gap-1.5 ${tg === g ? 'bg-violet-600/20 border-violet-500 text-violet-300' : 'bg-[#242526] border-white/10'}`);
+      b.innerHTML = g === 'Nam' ? '<i class="fas fa-mars text-sky-400"></i><span>Nam</span>' : (g === 'Nữ' ? '<i class="fas fa-venus text-pink-400"></i><span>Nữ</span>' : '<i class="fas fa-venus-mars text-violet-300"></i><span>Cả hai</span>');
       b.onclick = () => { tg = g; draw(); }; return b;
     }));
     $('lcfR').replaceChildren(...LC_REGIONS.map(r => {
@@ -3492,6 +3493,7 @@ function openLcAvatarModal() {
     <button type="button" id="lcaSave" class="w-full py-2.5 rounded-xl bg-violet-600 text-white font-bold text-sm">Lưu hồ sơ ẩn danh</button>`;
   ov.append(card); document.body.append(ov);
   $('lcaAlias').value = cur.alias; $('lcaGen').value = cur.gender; $('lcaReg').value = cur.region;
+  $('lcaGen')._syncUI?.(); $('lcaReg')._syncUI?.();
   const draw = () => {
     $('lcaGrid').replaceChildren(...LC_AVATARS.map(([em, bg]) => {
       const b = el('button', `h-11 rounded-full flex items-center justify-center text-xl border-2 ${selEm === em ? 'border-white scale-110' : 'border-transparent'}`, em);

@@ -70,6 +70,7 @@ function bindSelectWithCustom(sel, customInp, options, curVal = '', placeholder 
       if (isC) setTimeout(() => customInp.focus(), 20);
     };
   }
+  sel._syncUI?.();
 }
 function readSelectOrCustom(sel, customInp) {
   if (!sel) return '';
@@ -316,19 +317,48 @@ window.addEventListener('scroll',e=>{
   }
 },{passive:true});
 
-function initCustomSelect(selId,fullW=false){
-  const sel=$(selId); if(!sel)return;
+let _u130Seq=0;
+function makeSelectLabelNode(rawText){
+  const t=String(rawText||'').trim();
+  const wrap=el('span','inline-flex items-center gap-1.5 min-w-0 truncate');
+  if(t.startsWith('♂ ')){
+    wrap.innerHTML='<i class="fas fa-mars text-sky-400 text-xs shrink-0"></i>';
+    wrap.append(el('span','truncate',t.slice(2)));
+  }else if(t.startsWith('♀ ')){
+    wrap.innerHTML='<i class="fas fa-venus text-pink-400 text-xs shrink-0"></i>';
+    wrap.append(el('span','truncate',t.slice(2)));
+  }else if(t.startsWith('⇄ ')){
+    wrap.innerHTML='<i class="fas fa-venus-mars text-violet-300 text-xs shrink-0"></i>';
+    wrap.append(el('span','truncate',t.slice(2)));
+  }else{
+    wrap.append(el('span','truncate',t));
+  }
+  return wrap;
+}
+function initCustomSelect(selOrId,fullW=false){
+  const sel=typeof selOrId==='string'?$(selOrId):selOrId;
+  if(!sel||sel.tagName!=='SELECT')return;
+  if(!sel.id) sel.id='u130_'+(++_u130Seq);
+  const selId=sel.id;
+  const isFull=fullW||sel.classList.contains('w-full')||sel.classList.contains('reg-select')||sel.classList.contains('reg-wheel-sel');
+  const isTall=sel.classList.contains('reg-select')||sel.classList.contains('reg-wheel-sel');
+  sel.dataset.u130Init='1';
   sel.classList.add('hidden');
   let btn=document.querySelector(`.u130-btn[data-for="${selId}"]`);
   if(!btn){
-    btn=el('button',`u130-btn ${fullW?'w-full py-2 mt-1':''}`); btn.type='button'; btn.dataset.for=selId;
+    btn=el('button',`u130-btn ${isFull?(isTall?'w-full py-2.5':'w-full py-2'):''}`);
+    btn.type='button'; btn.dataset.for=selId;
     sel.after(btn);
   }
   const sync=()=>{
     const opt=sel.options[sel.selectedIndex]||sel.options[0];
-    btn.replaceChildren(el('span','truncate',opt?opt.text:''),el('i','fas fa-chevron-down text-[10px] opacity-65'));
+    btn.replaceChildren(makeSelectLabelNode(opt?opt.text:''),el('i','fas fa-chevron-down text-[10px] opacity-65 shrink-0'));
   };
   sel._syncUI=sync;
+  if(!sel._u130Obs){
+    sel._u130Obs=new MutationObserver(sync);
+    sel._u130Obs.observe(sel,{childList:true});
+  }
   btn.onclick=e=>{
     e.stopPropagation();
     const wasOpen=btn.getAttribute('aria-expanded')==='true';
@@ -339,7 +369,7 @@ function initCustomSelect(selId,fullW=false){
     const menu=el('div','u130-menu space-y-0.5');
     [...sel.options].forEach(o=>{
       const item=el('button',`u130-opt ${o.value===sel.value?'is-on':''}`); item.type='button';
-      item.append(el('span','',o.text),o.value===sel.value?el('i','fas fa-check text-[11px]'):el('span'));
+      item.append(makeSelectLabelNode(o.text),o.value===sel.value?el('i','fas fa-check text-[11px] shrink-0'):el('span'));
       item.onclick=ev=>{ ev.stopPropagation(); sel.value=o.value; sel.dispatchEvent(new Event('change')); sync(); menu.remove(); btn.setAttribute('aria-expanded','false'); };
       menu.append(item);
     });
@@ -349,8 +379,19 @@ function initCustomSelect(selId,fullW=false){
   };
   sync();
 }
-initCustomSelect('postPrivacySelect');
-initCustomSelect('epPrivacy');
+function upgradeAllSelects(rootNode=document){
+  rootNode.querySelectorAll('select:not([data-u130-init])').forEach(s=>initCustomSelect(s));
+}
+if(document.body){
+  upgradeAllSelects(document);
+  new MutationObserver(muts=>{
+    muts.forEach(m=>m.addedNodes.forEach(n=>{
+      if(n.nodeType!==1)return;
+      if(n.tagName==='SELECT'&&!n.dataset.u130Init) initCustomSelect(n);
+      else if(n.querySelectorAll) upgradeAllSelects(n);
+    }));
+  }).observe(document.body,{childList:true,subtree:true});
+}
 
 const isBlockedByMe = uid => !!(me && uid && users[me.uid]?.blocked?.[uid]);
 const isBlockedMe = uid => !!(me && uid && users[uid]?.blocked?.[me.uid]);

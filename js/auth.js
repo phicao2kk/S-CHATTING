@@ -58,6 +58,7 @@ function fillDobSelects(dayId,monthId,yearId,onChange){
     dSel.replaceChildren();
     for(let d=1;d<=maxD;d++){ const o=document.createElement('option'); o.value=d; o.textContent=d; dSel.append(o); }
     dSel.value=Math.min(cur,maxD);
+    dSel._syncUI?.();
     onChange&&onChange();
   };
   mSel.replaceChildren();
@@ -65,6 +66,7 @@ function fillDobSelects(dayId,monthId,yearId,onChange){
   ySel.replaceChildren();
   for(let y=nowYear;y>=1920;y--){ const o=document.createElement('option'); o.value=y; o.textContent=y; ySel.append(o); }
   mSel.value=8; ySel.value=nowYear-18; syncDays(); dSel.value=14;
+  dSel._syncUI?.(); mSel._syncUI?.(); ySel._syncUI?.();
   mSel.onchange=syncDays; ySel.onchange=syncDays; dSel.onchange=()=>onChange&&onChange();
 }
 function calcAge(d,m,y){
