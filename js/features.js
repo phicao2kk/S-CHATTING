@@ -62,14 +62,49 @@ function haversineKm(lat1,lon1,lat2,lon2){
   return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
 }
 function shareMyGeo(){ autoGpsAndScan(true); }
+const _roadDistCache={};
+function getRoadCacheKey(g1,g2){
+  return `${Number(g1.lat).toFixed(4)},${Number(g1.lon).toFixed(4)}|${Number(g2.lat).toFixed(4)},${Number(g2.lon).toFixed(4)}`;
+}
+async function fetchRadarRoadDistances(){
+  const myGeo=users[me?.uid]?.geo; if(!myGeo)return;
+  const need=[];
+  Object.keys(users).forEach(uid=>{
+    if(uid===me.uid||isBlocked(uid))return;
+    const ug=users[uid]?.geo; if(!ug)return;
+    const air=haversineKm(myGeo.lat,myGeo.lon,ug.lat,ug.lon);
+    if(air<0.25||air>1500)return;
+    const k=getRoadCacheKey(myGeo,ug);
+    if(!_roadDistCache[k]) need.push({uid,ug,k,air});
+  });
+  need.sort((a,b)=>a.air-b.air);
+  const batch=need.slice(0,40);
+  if(!batch.length)return;
+  const coords=[`${myGeo.lon},${myGeo.lat}`,...batch.map(x=>`${x.ug.lon},${x.ug.lat}`)].join(';');
+  try{
+    const r=await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`);
+    const j=await r.json();
+    const dists=j.distances?.[0]||[], durs=j.durations?.[0]||[];
+    batch.forEach((x,i)=>{
+      const d=dists[i+1], t=durs[i+1];
+      if(typeof d==='number'&&isFinite(d)){
+        _roadDistCache[x.k]={km:d/1000,min:Math.max(1,Math.round((t||0)/60))};
+      }
+    });
+  }catch(_){}
+}
 function renderRadarBlips(revealAll){
   const circle=$('radarCircle'), lines=$('radarLines'), res=$('radarResults');
   circle.querySelectorAll('.u186-dv').forEach(x=>x.remove()); lines.replaceChildren(); res.replaceChildren();
   $('radarPagerBar')?.remove();
   const myGeo=users[me.uid]?.geo;
   const allOthers=Object.keys(users).filter(uid=>uid!==me.uid&&!isBlocked(uid)&&(radarGender==='all'||(users[uid]?.gender||'')===radarGender)).map(uid=>{
-    const u=users[uid], km=(myGeo&&u.geo)?haversineKm(myGeo.lat,myGeo.lon,u.geo.lat,u.geo.lon):null;
-    return {uid,u,km};
+    const u=users[uid];
+    if(!myGeo||!u.geo) return {uid,u,km:null,airKm:null,roadMin:null,isRoad:false};
+    const airKm=haversineKm(myGeo.lat,myGeo.lon,u.geo.lat,u.geo.lon);
+    const hit=airKm>=0.25?_roadDistCache[getRoadCacheKey(myGeo,u.geo)]:null;
+    const km=hit?hit.km:airKm;
+    return {uid,u,km,airKm,roadMin:hit?.min||null,isRoad:!!hit};
   }).sort((a,b)=>(a.km??999999)-(b.km??999999));
 
   const inRange=allOthers.filter(o=>o.km!=null&&(radarRangeKm===0||o.km<=radarRangeKm));
@@ -81,7 +116,7 @@ function renderRadarBlips(revealAll){
   const onCircle=circlePool.slice(radarPage*maxB,(radarPage+1)*maxB);
   const maxShowKm=radarRangeKm>0?radarRangeKm:Math.max(10,...inRange.map(o=>o.km||0));
 
-  onCircle.forEach(({uid,u,km},idx)=>{
+  onCircle.forEach(({uid,u,km,airKm,roadMin,isRoad},idx)=>{
     const angle=(idx*137.508+28)*Math.PI/180;
     const ratio=km!=null?Math.max(0,Math.min(1,km/maxShowKm)):0.5;
     const distR=km!=null?Math.min(108,34+ratio*74):(60+((idx*23)%42));
@@ -110,7 +145,7 @@ function renderRadarBlips(revealAll){
       if(pd){
         const gIcon=u.gender==='Nam'?'<i class="fas fa-mars text-sky-400"></i>':(u.gender==='Nữ'?'<i class="fas fa-venus text-pink-400"></i>':'');
         const gpsTime=u.geo?.at?` · GPS ${fmtTime(u.geo.at)}`:'';
-        const distInfo=km!=null?`Chim bay: ${distText}${gpsTime}`:'Chưa bật GPS';
+        const distInfo=km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${roadMin}p)`:''}${gpsTime}`:`📍 Cách ${distText}${gpsTime}`):'Chưa bật GPS';
         pd.className='flex items-center justify-between gap-2 text-left bg-[#242526] border border-white/15 rounded-2xl px-3 py-2.5';
         pd.replaceChildren();
         const l=el('div','flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
@@ -170,11 +205,12 @@ function renderRadarBlips(revealAll){
     const gridSlot=el('div','col-span-full grid grid-cols-1 sm:grid-cols-2 gap-2.5');
     res.append(gridSlot);
 
-    const drawCard=({uid,u,km})=>{
+    const drawCard=({uid,u,km,roadMin,isRoad})=>{
       const distText=fmtDist(km);
       const card=el('div','p-3 rounded-xl bg-[#242526] border border-white/10 flex items-center justify-between gap-2');
       const l=el('div','flex items-center gap-2.5 min-w-0 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
-      l.append(makeAvatar(uid,'w-10 h-10 text-sm'), (()=>{const m=el('div','min-w-0'); m.append(el('div','text-sm font-bold truncate',u.name||'Người dùng'),el('div',`text-[11px] font-semibold ${km!=null?'text-emerald-400':'text-gray-400'}`,km!=null?`📍 Cách bạn ${distText}`:'📍 Chưa bật GPS')); return m;})());
+      const subLbl=km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${roadMin}p)`:''}`:`📍 Cách bạn ${distText}`):'📍 Chưa bật GPS';
+      l.append(makeAvatar(uid,'w-10 h-10 text-sm'), (()=>{const m=el('div','min-w-0'); m.append(el('div','text-sm font-bold truncate',u.name||'Người dùng'),el('div',`text-[11px] font-semibold ${km!=null?'text-emerald-400':'text-gray-400'}`,subLbl)); return m;})());
       const btns=el('div','flex gap-1.5 shrink-0');
       const chatB=el('button','px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold','Nhắn'); chatB.onclick=()=>openChat(uid);
       btns.append(makeFriendButton(uid,'px-2.5 py-1.5 rounded-lg text-xs font-semibold'),chatB); card.append(l,btns); gridSlot.append(card);
@@ -232,12 +268,18 @@ function runRadarScan(fast=false){
   box.classList.add('is-scan'); $('radarBtnText').textContent='Đang quét...';
   const gTxt=radarGender==='all'?'':` (${radarGender})`;
   $('radarStatus').textContent=`Đang quét${gTxt} trong phạm vi ${radarRangeKm>0?radarRangeKm+' km':'toàn bộ'}...`;
+  const roadProm=fetchRadarRoadDistances();
   const t0=performance.now(), maxDeg=fast?360:720, dur=fast?900:1400;
   (function frame(now){
     if(viewMode!=='radar'){ radarScanning=false; box.classList.remove('is-scan'); return; }
     const deg=((now-t0)/dur)*360; sw.style.transform=`rotate(${deg%360}deg)`;
     if(deg<maxDeg) _radarRaf=requestAnimationFrame(frame);
-    else{ radarScanning=false; box.classList.remove('is-scan'); $('radarBtnText').textContent='Quét lại'; renderRadarBlips(true); }
+    else{
+      roadProm.finally(()=>{
+        if(viewMode!=='radar')return;
+        radarScanning=false; box.classList.remove('is-scan'); $('radarBtnText').textContent='Quét lại'; renderRadarBlips(true);
+      });
+    }
   })(t0);
 }
 
