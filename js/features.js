@@ -1,5 +1,5 @@
 /* RADAR (#186) */
-let radarScanning=false, radarRangeKm=10, radarMaxBlips=+(localStorage.getItem('radarMaxBlips')||6), radarPage=0, radarListLimit=12, radarSearchKw='', radarOnlyOnline=false;
+let radarScanning=false, radarRangeKm=10, radarMaxBlips=+(localStorage.getItem('radarMaxBlips')||6), radarGender=localStorage.getItem('radarGender')||'all', radarPage=0, radarListLimit=12, radarSearchKw='', radarOnlyOnline=false;
 function openRadarPage(){
   hideAllViews(); viewMode='radar'; radarScanning=false;
   $('radarLayout').classList.remove('hidden');
@@ -20,6 +20,8 @@ function updateRadarRangeUI(){
   if($('radarRangeSelect')) $('radarRangeSelect').value=String(radarRangeKm);
   if($('radarMaxBadge')) $('radarMaxBadge').textContent=`${radarMaxBlips} người`;
   if($('radarMaxSelect')) $('radarMaxSelect').value=String(radarMaxBlips);
+  if($('radarGenderBadge')) $('radarGenderBadge').textContent=radarGender==='all'?'Cả hai':radarGender;
+  if($('radarGenderSelect')) $('radarGenderSelect').value=radarGender;
   if($('radarRingOuterLbl')) $('radarRingOuterLbl').textContent=radarRangeKm>0?fmtRng(radarRangeKm):'∞';
   if($('radarRingInnerLbl')) $('radarRingInnerLbl').textContent=radarRangeKm>0?fmtRng(radarRangeKm/2):'';
 }
@@ -32,6 +34,12 @@ function setRadarRange(km){
 function setRadarMax(n){
   radarMaxBlips=Math.max(1,n||6); radarPage=0;
   localStorage.setItem('radarMaxBlips',String(radarMaxBlips));
+  updateRadarRangeUI();
+  renderRadarBlips(true);
+}
+function setRadarGender(g){
+  radarGender=g||'all'; radarPage=0; radarListLimit=12;
+  localStorage.setItem('radarGender',radarGender);
   updateRadarRangeUI();
   renderRadarBlips(true);
 }
@@ -56,7 +64,7 @@ function renderRadarBlips(revealAll){
   circle.querySelectorAll('.u186-dv').forEach(x=>x.remove()); lines.replaceChildren(); res.replaceChildren();
   $('radarPagerBar')?.remove();
   const myGeo=users[me.uid]?.geo;
-  const allOthers=Object.keys(users).filter(uid=>uid!==me.uid&&!isBlocked(uid)).map(uid=>{
+  const allOthers=Object.keys(users).filter(uid=>uid!==me.uid&&!isBlocked(uid)&&(radarGender==='all'||(users[uid]?.gender||'')===radarGender)).map(uid=>{
     const u=users[uid], km=(myGeo&&u.geo)?haversineKm(myGeo.lat,myGeo.lon,u.geo.lat,u.geo.lon):null;
     return {uid,u,km};
   }).sort((a,b)=>(a.km??999999)-(b.km??999999));
@@ -411,14 +419,27 @@ function renderDatingMatches(){
   });
 }
 
+async function setDatingGenderFilter(g){
+  if(!me)return;
+  if(!users[me.uid]) users[me.uid]={};
+  if(!users[me.uid].datingProfile) users[me.uid].datingProfile={active:true};
+  users[me.uid].datingProfile.lookingFor=g;
+  await root.child(`users/${me.uid}/datingProfile/lookingFor`).set(g).catch(()=>{});
+  buildDatingDeck();
+}
 function buildDatingDeck(){
   const deck=$('datingDeck'), myLikes=users[me.uid]?.datingLikes||{}, myDp=users[me.uid]?.datingProfile||{}, myGeo=users[me.uid]?.geo;
+  const wantG=myDp.lookingFor||'Mọi người';
+  document.querySelectorAll('#dtGenderFilterBar [data-dtg]').forEach(b=>{
+    const on=b.dataset.dtg===wantG;
+    b.className=`px-3.5 py-1.5 rounded-full transition ${on?'bg-blue-600 text-white shadow':'bg-[#242526] text-gray-300 hover:bg-white/10'}`;
+  });
   deck.querySelectorAll('.u053-c').forEach(x=>x.remove());
   dtItems=Object.keys(users).filter(uid=>{
     if(uid===me.uid||isBlocked(uid)||myLikes[uid]||dtPassed[uid])return false;
     if(myDp.hideFriends!==false&&friendsMap[me.uid]?.[uid])return false;
-    const og=users[uid]?.datingProfile?.gender||users[uid]?.gender;
-    if(myDp.lookingFor&&myDp.lookingFor!=='Mọi người'&&og&&og!==myDp.lookingFor)return false;
+    const og=users[uid]?.datingProfile?.gender||users[uid]?.gender||'';
+    if(wantG!=='Mọi người'&&og!==wantG)return false;
     return true;
   }).map((uid,i)=>{
     const u=users[uid]||{}, dp=u.datingProfile||{}, pr=getPresenceInfo(uid), g=DT_GRADS[i%DT_GRADS.length];
