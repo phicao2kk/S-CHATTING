@@ -657,9 +657,18 @@ function applyRouteFromUrl(){
   else if(p.startsWith('/litchat/room/')&&typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(p.split('/')[3]);
   else if(p.startsWith('/litchat/')) openLcLocationPage(p.slice(9), true);
   else if(p==='/menu') openMenuPage();
+  else if(p.startsWith('/@')){
+    const target=typeof findUidByUsername==='function'?findUidByUsername(p.slice(2)):null;
+    if(target) openProfilePage(target); else goHome('all');
+  }
   else if(p.startsWith('/profile/')) openProfilePage(p.split('/')[2]||me.uid);
   else if(p==='/profile') openProfilePage(me.uid);
-  else if(/^\/[a-z0-9-]+$/.test(p)) openLcLocationPage(p.slice(1), true);
+  else if(/^\/[a-z0-9._-]+$/i.test(p)){
+    const target=typeof findUidByUsername==='function'?findUidByUsername(p.slice(1)):null;
+    if(target) openProfilePage(target);
+    else if(/^\/[a-z0-9-]+$/.test(p)) openLcLocationPage(p.slice(1), true);
+    else goHome('all');
+  }
   else goHome('all');
   _navFromPop=false;
 }
@@ -672,7 +681,11 @@ const _openFriends=openFriendsPage; openFriendsPage=()=>{ _openFriends(); setRou
 const _openNotifs=openNotifsPage; openNotifsPage=()=>{ _openNotifs(); setRoute('/notifications/'); };
 const _openDating=openDatingPage; openDatingPage=()=>{ _openDating(); setRoute('/dating/'); };
 const _openMenu=openMenuPage; openMenuPage=()=>{ _openMenu(); setRoute('/menu/'); };
-const _openProfile=openProfilePage; openProfilePage=uid=>{ _openProfile(uid); setRoute('/profile/'+(uid||me.uid)+'/'); };
+const _openProfile=openProfilePage; openProfilePage=uid=>{
+  _openProfile(uid);
+  const uname=users[uid||me.uid]?.username;
+  setRoute(uname?`/@${uname}`:'/profile/'+(uid||me.uid)+'/');
+};
 
 /* AUTH STATE BOOTSTRAP */
 if(!navigator.onLine&&localStorage.getItem('schatSignedIn')==='1') setTimeout(()=>{ if(!me) restoreOfflineSnapshot(); },50);

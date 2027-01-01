@@ -1020,6 +1020,7 @@ function openPostGalleryModal(pid, startIdx=0){
 
 const canViewPost=p=>{
   if(p.archived||p.trashed) return false;
+  if(p.uid!==me?.uid&&!p.communityId&&users[p.uid]?.profileLocked&&!friendsMap[me?.uid]?.[p.uid]) return false;
   if(p.communityId){
     const cm=communities[p.communityId];
     if(!cm) return false;

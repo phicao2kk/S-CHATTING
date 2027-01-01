@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="LOGO%20S-CHATTING.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="css/app.css?v=98">
+<link rel="stylesheet" href="css/app.css?v=99">
 <script>
 if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classList.add('auth-checking');
 (function(){
@@ -714,9 +714,13 @@ if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classLis
               <div class="pb-1 min-w-0 pointer-events-auto">
                 <div id="pfThoughtBubble" class="hidden inline-block text-xs bg-[#242526] text-gray-300 px-3 py-1 rounded-2xl mb-1 max-w-full truncate"></div>
                 <h1 id="pfName" class="text-2xl sm:text-3xl font-extrabold truncate"></h1>
-                <div class="flex items-center gap-4 text-xs sm:text-sm text-gray-400 mt-1">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-gray-400 mt-1">
                   <div><span id="pfFriendOd" class="u054-od text-gray-200 mr-1">0</span>người bạn</div>
                   <div><span id="pfPostOd" class="u054-od text-gray-200 mr-1">0</span>bài viết</div>
+                  <button type="button" id="pfVisitBtn" class="relative inline-flex items-center hover:text-white transition">
+                    <span id="pfVisitOd" class="u054-od text-gray-200 mr-1">0</span><span>ghé thăm</span>
+                    <span id="pfVisitNewBadge" class="hidden ml-1.5 px-1.5 py-0.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-300 text-[10px] font-extrabold leading-none"></span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -1628,15 +1632,15 @@ if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classLis
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-<script defer src="js/core.js?v=98"></script>
-<script defer src="js/auth.js?v=98"></script>
-<script defer src="js/swarm.js?v=98"></script>
-<script defer src="js/feed.js?v=98"></script>
-<script defer src="js/stories.js?v=98"></script>
-<script defer src="js/profile.js?v=98"></script>
-<script defer src="js/chat.js?v=98"></script>
-<script defer src="js/features.js?v=98"></script>
-<script defer src="js/addons.js?v=98"></script>
-<script defer src="js/litchat.js?v=98"></script>
+<script defer src="js/core.js?v=99"></script>
+<script defer src="js/auth.js?v=99"></script>
+<script defer src="js/swarm.js?v=99"></script>
+<script defer src="js/feed.js?v=99"></script>
+<script defer src="js/stories.js?v=99"></script>
+<script defer src="js/profile.js?v=99"></script>
+<script defer src="js/chat.js?v=99"></script>
+<script defer src="js/features.js?v=99"></script>
+<script defer src="js/addons.js?v=99"></script>
+<script defer src="js/litchat.js?v=99"></script>
 </body>
 </html>

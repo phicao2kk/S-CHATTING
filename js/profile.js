@@ -40,11 +40,68 @@ function makeFriendButton(uid, cls = 'text-xs sm:text-sm font-semibold px-3.5 py
   return btn;
 }
 
+function findUidByUsername(uname) {
+  const clean = String(uname || '').replace(/^@/, '').trim().toLowerCase();
+  if (!clean) return null;
+  const hit = Object.entries(users || {}).find(([, u]) => (u?.username || '').toLowerCase() === clean);
+  return hit ? hit[0] : null;
+}
+
+window._countedPfVisits = window._countedPfVisits || {};
+function recordProfileVisit(targetUid) {
+  if (!me || !targetUid || targetUid === me.uid || isBlocked(targetUid)) return;
+  if (window._countedPfVisits[targetUid]) return;
+  window._countedPfVisits[targetUid] = true;
+  root.child(`users/${targetUid}/visitsCount`).transaction(c => (c || 0) + 1).catch(() => {});
+  root.child(`users/${targetUid}/visitsNew`).transaction(c => (c || 0) + 1).catch(() => {});
+  root.child(`users/${targetUid}/recentVisitors/${me.uid}`).set({ at: TS }).catch(() => {});
+}
+
+function openVisitorsModal(uid) {
+  if (!me || uid !== me.uid) return;
+  $('visitorsModal')?.remove();
+  const u = users[me.uid] || {};
+  if (u.visitsNew) {
+    root.child(`users/${me.uid}/visitsNew`).remove().catch(() => {});
+    u.visitsNew = 0;
+    if ($('pfVisitNewBadge')) $('pfVisitNewBadge').classList.add('hidden');
+  }
+  const list = Object.entries(u.recentVisitors || {})
+    .filter(([vuid]) => vuid !== me.uid && !isBlocked(vuid))
+    .sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0));
+
+  const ov = el('div', 'fixed inset-0 z-[115] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4');
+  ov.id = 'visitorsModal';
+  const card = el('div', 'glass-card w-full max-w-md rounded-b-none sm:rounded-2xl max-h-[75vh] flex flex-col overflow-hidden shadow-2xl');
+  card.style.animation = 'popIn .16s var(--ux-spring)';
+  card.innerHTML = `<div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between"><h3 class="font-extrabold text-base">👣 Khách ghé thăm (${u.visitsCount || 0} lượt)</h3><button type="button" id="visClose" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 text-sm">✕</button></div><div id="visBody" class="p-3 space-y-1.5 overflow-y-auto flex-1"></div>`;
+  ov.append(card); document.body.append(ov);
+
+  const body = $('visBody');
+  if (!list.length) body.append(el('div', 'text-xs text-gray-400 py-8 text-center', 'Chưa có ai ghé thăm trang cá nhân của bạn gần đây.'));
+  list.forEach(([vuid, info]) => {
+    const r = el('div', 'flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-white/5');
+    const l = el('div', 'flex items-center gap-3 min-w-0 flex-1 cursor-pointer');
+    l.onclick = () => { ov.remove(); openProfilePage(vuid); };
+    l.append(makeAvatar(vuid, 'w-10 h-10 text-sm'), (() => {
+      const d = el('div', 'min-w-0');
+      d.append(el('div', 'font-bold text-sm truncate', users[vuid]?.name || 'Người dùng'), el('div', 'text-[11px] text-gray-400', `Đã ghé thăm ${fmtTime(info?.at)}`));
+      return d;
+    })());
+    const msgB = el('button', 'px-3 py-1.5 rounded-xl bg-blue-600/20 text-blue-400 text-xs font-bold shrink-0', 'Nhắn');
+    msgB.onclick = () => { ov.remove(); openChat(vuid); };
+    r.append(l, msgB); body.append(r);
+  });
+  $('visClose').onclick = () => ov.remove();
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+}
+
 function openProfilePage(uid) {
   hideAllViews(); viewingProfileUid = uid || me.uid; viewMode = 'profile'; profileTab = 'all'; profileSearchTerm = ''; _viewAsPublic = false;
   $('profileLayout').classList.remove('hidden');
   $('navProfile')?.classList.toggle('text-blue-400', viewingProfileUid === me.uid);
   if (viewingProfileUid === me.uid) { moveRail(2); document.querySelectorAll('.u041-tab').forEach(b => b.classList.remove('is-cur')); }
+  else recordProfileVisit(viewingProfileUid);
   renderProfilePage(); window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -299,11 +356,12 @@ function renderProfilePage() {
     return;
   }
   pfTopHead?.classList.remove('hidden');
+  const isLockedForViewer = !isMe && !!u.profileLocked && (isRealMe ? _viewAsPublic : !friendsMap[me.uid]?.[uid]);
   const coverSrc = safeImg(u.cover), coverImg = $('pfCoverImg');
   if (coverSrc) {
     coverImg.src = coverSrc;
     coverImg.classList.remove('hidden');
-    coverImg.onclick = isMe ? openCoverActionSheet : () => openLightbox(coverSrc);
+    coverImg.onclick = isMe ? openCoverActionSheet : (isLockedForViewer ? () => showToast('🔒 Trang cá nhân đã khóa bảo vệ — chỉ bạn bè mới xem được ảnh đầy đủ', 'amber') : () => openLightbox(coverSrc));
   } else {
     coverImg.classList.add('hidden');
     coverImg.onclick = null;
@@ -311,7 +369,7 @@ function renderProfilePage() {
   $('pfCoverEditBtn').classList.toggle('hidden', !isMe);
   $('pfQuickAvatarBtn').classList.toggle('hidden', !isMe);
 
-  const activeSt = getUserActiveStories(uid), pfWrap = $('pfAvatarWrap');
+  const activeSt = isLockedForViewer ? [] : getUserActiveStories(uid), pfWrap = $('pfAvatarWrap');
   const pfAv = makeAvatar(uid, 'w-24 h-24 sm:w-36 sm:h-36 text-3xl sm:text-4xl');
   if (activeSt.length) {
     const hasUnseen = activeSt.some(([sid]) => !isStoryViewed(sid));
@@ -320,10 +378,10 @@ function renderProfilePage() {
     inner.append(pfAv); pfWrap.replaceChildren(inner);
     pfWrap.onclick = () => openUserStories(uid);
   } else {
-    pfWrap.className = 'rounded-full p-1 bg-[#18191B]';
+    pfWrap.className = `rounded-full p-1 ${u.profileLocked ? 'bg-blue-600/80 ring-2 ring-blue-500/40' : 'bg-[#18191B]'}`;
     pfWrap.replaceChildren(pfAv);
     const avSrc = safeImg(u.avatar);
-    pfWrap.onclick = avSrc ? () => openLightbox(avSrc) : null;
+    pfWrap.onclick = avSrc ? (isLockedForViewer ? () => showToast('🔒 Trang cá nhân đã khóa bảo vệ — chỉ bạn bè mới xem được ảnh đầy đủ', 'amber') : () => openLightbox(avSrc)) : null;
   }
   $('pfName').textContent = u.name || 'Người dùng';
 
@@ -335,6 +393,13 @@ function renderProfilePage() {
   );
   setOdometer($('pfFriendOd'), myFriends.length);
   setOdometer($('pfPostOd'), userPosts.length);
+  if ($('pfVisitOd')) setOdometer($('pfVisitOd'), u.visitsCount || 0);
+  if ($('pfVisitNewBadge')) {
+    const vn = isMe ? (u.visitsNew || 0) : 0;
+    $('pfVisitNewBadge').textContent = `+${vn}`;
+    $('pfVisitNewBadge').classList.toggle('hidden', !vn);
+  }
+  if ($('pfVisitBtn')) $('pfVisitBtn').onclick = isMe ? () => openVisitorsModal(uid) : null;
 
   const tb = $('pfThoughtBubble');
   const activeNote = (u.note && u.note.text && (!u.note.at || Date.now() - u.note.at < 86400000)) ? u.note : null;
@@ -370,17 +435,32 @@ function renderProfilePage() {
     actWrap.append(fBtn, msgBtn, srBtn, moreB);
   }
 
-  const body = $('pfBody'); body.replaceChildren();
-  if (isRealMe && _viewAsPublic) {
-    const banner = el('div', 'glass-card p-3 mb-4 border-blue-500/40 bg-blue-600/15 flex items-center justify-between gap-2 text-xs sm:text-sm');
-    banner.innerHTML = `<span>👁️ Đang xem trang cá nhân dưới chế độ <b>Công khai</b> (góc nhìn người lạ)</span>`;
-    const ex = el('button', 'px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs shrink-0', 'Thoát chế độ xem');
-    ex.onclick = () => { _viewAsPublic = false; renderProfilePage(); };
-    banner.append(ex); body.append(banner);
+  $('pfLockedBanner')?.remove();
+  if (isMe && u.profileLocked) {
+    const lb = el('button', 'w-full flex items-center gap-3 pt-2.5 mt-1 border-t border-white/10 text-left hover:bg-white/5 rounded-xl p-2 transition');
+    lb.id = 'pfLockedBanner'; lb.type = 'button';
+    lb.innerHTML = `<span class="w-9 h-9 rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0"><i class="fas fa-user-shield"></i></span><div><div class="font-bold text-sm">Bạn đã khóa bảo vệ trang cá nhân</div><div class="text-xs text-blue-400 font-semibold">Tìm hiểu thêm</div></div>`;
+    lb.onclick = () => openMyProfileSettingsModal('lock');
+    actWrap.after(lb);
   }
-  if (!isRealMe && u.profileLocked && !friendsMap[me.uid]?.[uid]) {
+
+  const body = $('pfBody'); body.replaceChildren();
+  $('pfPublicViewBar')?.remove();
+  if (isRealMe && _viewAsPublic) {
+    const bar = el('div', 'fixed bottom-0 inset-x-0 z-[85] bg-[#18191B]/95 backdrop-blur border-t border-white/15 px-4 py-3 safe-bot space-y-2 shadow-2xl');
+    bar.id = 'pfPublicViewBar';
+    bar.innerHTML = `<div class="text-xs sm:text-sm text-gray-200">Nội dung này trên trang cá nhân của bạn đang ở chế độ <b>🌐 Công khai</b></div>`;
+    const row = el('div', 'flex items-center gap-2');
+    const ed = el('button', 'px-4 py-2 rounded-xl bg-[#1877f2] hover:bg-[#166fe5] text-white text-xs sm:text-sm font-bold', 'Chỉnh sửa trang cá nhân');
+    ed.onclick = () => { _viewAsPublic = false; bar.remove(); openProfileModal('main'); };
+    const ex = el('button', 'px-4 py-2 rounded-xl bg-[#242526] hover:bg-white/10 text-xs sm:text-sm font-bold', 'Thoát chế độ xem');
+    ex.onclick = () => { _viewAsPublic = false; bar.remove(); renderProfilePage(); };
+    row.append(ed, ex); bar.append(row);
+    document.body.append(bar);
+  }
+  if (isLockedForViewer) {
     const lk = el('div', 'glass-card p-8 text-center space-y-3 max-w-lg mx-auto');
-    lk.innerHTML = `<div class="w-16 h-16 mx-auto rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center text-2xl"><i class="fas fa-user-shield"></i></div><h3 class="font-extrabold text-lg">${u.name || 'Người dùng'} đã khóa bảo vệ trang cá nhân</h3><p class="text-xs sm:text-sm text-gray-400">Chỉ bạn bè mới nhìn thấy ảnh, bài viết và tin trên trang cá nhân này.</p>`;
+    lk.innerHTML = `<div class="w-16 h-16 mx-auto rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center text-2xl"><i class="fas fa-user-shield"></i></div><h3 class="font-extrabold text-lg">${u.name || 'Người dùng'} đã khóa bảo vệ trang cá nhân</h3><p class="text-xs sm:text-sm text-gray-400">Chỉ bạn bè mới nhìn thấy các ảnh, bài viết và tin trên trang cá nhân này.</p>`;
     body.append(lk); return;
   }
 
@@ -524,7 +604,8 @@ function renderProfilePage() {
   leftCol.append(phCard);
 
   const rightCol = el('div', 'lg:col-span-7 space-y-4 min-w-0');
-  if (postFormEl) {
+  const canPostOnWall = isMe || (!_viewAsPublic && u.wallPrivacy !== 'onlyme' && !(u.wallPrivacy === 'friends' && !friendsMap[me.uid]?.[uid]));
+  if (postFormEl && canPostOnWall) {
     const ph = isMe ? `${u.name || 'Bạn'} ơi, bạn đang nghĩ gì thế?` : `Hãy viết gì đó cho ${u.name || 'người này'}...`;
     $('postInput').placeholder = ph; if ($('composerTriggerText')) $('composerTriggerText').textContent = ph;
     rightCol.append(postFormEl);
@@ -1170,13 +1251,144 @@ function openProfileModal(initialPane = 'main') {
       });
       hlSec.append(hlRow);
 
-      // 6. Nút dưới cùng giống Facebook
+      // 6. Tên người dùng (URL ngắn)
+      const urlSec = el('div', 'space-y-2 pb-4 border-b border-white/10');
+      const curUname = u.username || '';
+      urlSec.append(mkSecHead('Tên người dùng (URL)', curUname ? 'Chỉnh sửa' : 'Thiết lập', () => go('username')));
+      const uCard = el('button', 'w-full p-3 rounded-xl bg-[#242526] hover:bg-white/10 border border-white/10 text-left flex items-center justify-between gap-2');
+      uCard.type = 'button';
+      uCard.innerHTML = `<div class="min-w-0"><div class="text-sm font-bold text-blue-400 truncate">${curUname ? '/@' + curUname : 'Chưa đặt tên người dùng'}</div><div class="text-[11px] text-gray-400 truncate">${curUname ? location.origin + '/@' + curUname : 'Tạo đường dẫn ngắn gọn cho trang cá nhân của bạn'}</div></div><i class="fas fa-chevron-right text-xs text-gray-400 shrink-0"></i>`;
+      uCard.onclick = () => go('username');
+      urlSec.append(uCard);
+
+      // 7. Nút dưới cùng giống Facebook
       const botBtn = el('button', 'w-full py-2.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 font-bold text-sm flex items-center justify-center gap-2');
       botBtn.type = 'button';
       botBtn.innerHTML = '<i class="fas fa-user-edit"></i><span>Chỉnh sửa thông tin giới thiệu</span>';
       botBtn.onclick = () => go('details');
 
-      body.append(avSec, cvSec, bioSec, detSec, hlSec, botBtn);
+      body.append(avSec, cvSec, bioSec, detSec, hlSec, urlSec, botBtn);
+    } else if (cur === 'username') {
+      titleEl.textContent = 'Chỉnh sửa tên người dùng';
+      const saveB = el('button', 'text-sm font-extrabold text-blue-400 disabled:opacity-40', 'Lưu'); saveB.type = 'button';
+      rightSlot.append(saveB);
+
+      const RESERVED = new Set(['post', 'saved', 'radar', 'groups', 'group', 'messages', 'settings', 'friends', 'notifications', 'dating', 'litchat', 'menu', 'profile', 'api']);
+      const isTaken = cand => {
+        const low = cand.toLowerCase();
+        if (RESERVED.has(low)) return true;
+        return Object.entries(users || {}).some(([id, usr]) => id !== me.uid && (usr?.username || '').toLowerCase() === low);
+      };
+      const toSlug = raw => String(raw || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9._]/g, '');
+      const buildUniqueSugs = (baseRaw, count = 3) => {
+        let base = toSlug(baseRaw) || toSlug(u.name) || 'user';
+        if (base.length < 3) base = base + 'vn';
+        base = base.slice(0, 38);
+        const dobYear = parseViDob(u.birthday).year;
+        const yrTail = String(dobYear).slice(-2);
+        const cands = [
+          `${base}${yrTail}`, `${base}.${yrTail}`, `${base}_vn`,
+          `${base}${Math.floor(10 + Math.random() * 89)}`,
+          `${base}.${Math.floor(100 + Math.random() * 899)}`,
+          `${base}_${Math.floor(10 + Math.random() * 899)}`
+        ];
+        const out = [];
+        for (const c of cands) {
+          if (c.length >= 3 && !isTaken(c) && !out.includes(c)) out.push(c);
+          if (out.length >= count) break;
+        }
+        while (out.length < count) {
+          const r = `${base.slice(0, 35)}${Math.floor(100 + Math.random() * 8999)}`;
+          if (!isTaken(r) && !out.includes(r)) out.push(r);
+        }
+        return out;
+      };
+
+      const intro = el('p', 'text-xs text-gray-400 leading-relaxed', 'Tên người dùng của bạn phải là duy nhất để tạo liên kết URL ngắn gọn cho trang cá nhân và dễ tìm kiếm.');
+      const inpWrap = el('div', 'relative rounded-2xl bg-[#242526] border border-white/15 p-3 transition');
+      inpWrap.innerHTML = `<div class="text-[11px] text-gray-400 mb-0.5">Tên người dùng</div>`;
+      const inpRow = el('div', 'flex items-center gap-2');
+      const inp = el('input', 'flex-1 bg-transparent text-sm sm:text-base font-bold outline-none');
+      inp.maxLength = 50; inp.placeholder = 'VD: phicao2kk'; inp.value = u.username || '';
+      const clrB = el('button', 'w-6 h-6 rounded-full bg-white/15 text-xs flex items-center justify-center shrink-0', '✕'); clrB.type = 'button';
+      clrB.onclick = () => { inp.value = ''; validate(); inp.focus(); };
+      inpRow.append(inp, clrB); inpWrap.append(inpRow);
+
+      const metaRow = el('div', 'flex items-center justify-between text-[11px] pt-1');
+      const statusMsg = el('span', 'font-bold');
+      const cntLbl = el('span', 'text-gray-400', `${inp.value.length}/50`);
+      metaRow.append(statusMsg, cntLbl);
+
+      const previewUrl = el('div', 'text-xs text-gray-400 p-3 rounded-xl bg-[#242526]/70 border border-white/10 break-all');
+      const sugHeader = el('div', 'flex items-center justify-between pt-1');
+      const rndBtn = el('button', 'px-3 py-1.5 rounded-full bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 text-xs font-bold flex items-center gap-1.5', '🎲 Random từ tên này');
+      rndBtn.type = 'button';
+      sugHeader.append(el('span', 'text-xs font-bold text-gray-400', 'Gợi ý khả dụng'), rndBtn);
+      const sugBox = el('div', 'flex flex-wrap gap-2');
+
+      const drawSugs = (seedText) => {
+        const list = buildUniqueSugs(seedText, 3);
+        sugBox.replaceChildren(...list.map(s => {
+          const b = el('button', 'px-3 py-1.5 rounded-full bg-[#242526] hover:bg-blue-600/25 border border-white/15 text-xs font-bold text-blue-300', '@' + s);
+          b.type = 'button';
+          b.onclick = () => { inp.value = s; validate(); };
+          return b;
+        }));
+      };
+
+      const validate = () => {
+        const raw = inp.value.trim(), clean = toSlug(raw);
+        if (raw !== clean) inp.value = clean;
+        cntLbl.textContent = `${clean.length}/50`;
+        clrB.classList.toggle('hidden', !clean);
+        previewUrl.innerHTML = `URL trang cá nhân: <b class="text-gray-200">${location.origin}/@${clean || '...'}</b>`;
+
+        if (!clean) {
+          inpWrap.style.borderColor = ''; statusMsg.textContent = ''; saveB.disabled = false;
+          drawSugs(u.name || 'user');
+          return true;
+        }
+        if (clean.length < 3) {
+          inpWrap.style.borderColor = 'var(--ux-danger)';
+          statusMsg.className = 'font-bold text-rose-400';
+          statusMsg.textContent = '⚠️ Tối thiểu 3 ký tự (a-z, 0-9, ., _)';
+          saveB.disabled = true;
+          drawSugs(clean);
+          return false;
+        }
+        if (isTaken(clean)) {
+          inpWrap.style.borderColor = 'var(--ux-danger)';
+          statusMsg.className = 'font-bold text-rose-400';
+          statusMsg.textContent = '❌ Tên người dùng này đã có người sử dụng!';
+          saveB.disabled = true;
+          drawSugs(clean);
+          return false;
+        }
+        inpWrap.style.borderColor = 'var(--ux-mint)';
+        statusMsg.className = 'font-bold text-emerald-400';
+        statusMsg.textContent = '✓ Tên người dùng hợp lệ & chưa trùng ai';
+        saveB.disabled = false;
+        drawSugs(clean);
+        return true;
+      };
+
+      inp.oninput = validate;
+      rndBtn.onclick = () => {
+        const pick = buildUniqueSugs(inp.value.trim() || u.name, 1)[0];
+        if (pick) { inp.value = pick; validate(); }
+      };
+      saveB.onclick = async () => {
+        if (!validate()) return;
+        const val = inp.value.trim().toLowerCase();
+        await root.child(`users/${me.uid}/username`).set(val || null).catch(fail);
+        if (typeof setRoute === 'function') setRoute(val ? `/@${val}` : `/profile/${me.uid}/`);
+        showToast(val ? `Đã cập nhật URL: /@${val}` : 'Đã gỡ tên người dùng ngắn', 'emerald');
+        stack.pop(); draw();
+      };
+
+      body.append(intro, inpWrap, metaRow, previewUrl, sugHeader, sugBox);
+      validate();
+      setTimeout(() => inp.focus(), 40);
     } else if (cur === 'bio') {
       titleEl.textContent = 'Chỉnh sửa tiểu sử';
       const saveB = el('button', 'text-sm font-extrabold text-blue-400', 'Lưu'); saveB.type = 'button';
@@ -1492,13 +1704,15 @@ function openMyProfileSettingsModal(initialView = 'menu') {
       titleEl.textContent = 'Cài đặt trang cá nhân';
       const pfUrl = location.protocol === 'file:' ? `${location.href.split('#')[0]}#/profile/${me.uid}` : `${location.origin}/profile/${me.uid}`;
       body.append(
-        mkMenuRow('fa-user-plus', 'Cài đặt theo dõi & bình luận', 'Quyền riêng tư bài viết, lọc bình luận phù hợp nhất', () => go('follow')),
+        mkMenuRow('fa-at', 'Chỉnh sửa tên người dùng (URL ngắn)', u.username ? `/@${u.username}` : 'Thiết lập đuôi URL riêng không trùng lặp', () => { ov.remove(); openProfileModal('username'); }),
+        mkMenuRow('fa-user-plus', 'Người theo dõi và nội dung công khai', 'Quyền riêng tư bài viết, lọc bình luận phù hợp nhất', () => go('follow')),
         mkMenuRow('fa-shield-alt', 'Trạng thái trang cá nhân', 'Kiểm tra tình trạng tài khoản & đóng góp ý kiến', () => go('status')),
         mkMenuRow('fa-archive', 'Kho lưu trữ', 'Kho lưu trữ bài viết, kho lưu trữ tin & thùng rác', () => go('archive')),
         mkMenuRow('fa-eye', 'Chế độ xem', 'Xem trang cá nhân ở chế độ Công khai', () => { ov.remove(); _viewAsPublic = true; renderProfilePage(); }),
         mkMenuRow('fa-user-lock', 'Khóa bảo vệ trang cá nhân', u.profileLocked ? 'Đang bật · Chỉ bạn bè xem được ảnh và bài viết' : 'Đang tắt · Giữ trang cá nhân riêng tư chỉ trong 1 bước', () => go('lock')),
         mkMenuRow('fa-list-ul', 'Nhật ký hoạt động', 'Quản lý bài viết, bình luận, lượt thích & lịch sử tìm kiếm', () => go('activity')),
-        mkMenuRow('fa-user-cog', 'Cài đặt trang cá nhân và gắn thẻ', 'Chỉnh sửa ảnh đại diện, ảnh bìa, tiểu sử, quê quán', () => { ov.remove(); openProfileModal('main'); }),
+        mkMenuRow('fa-tags', 'Trang cá nhân và gắn thẻ', 'Ai có thể đăng lên tường, chia sẻ bài viết lên tin', () => go('tagging')),
+        mkMenuRow('fa-user-cog', 'Chỉnh sửa trang cá nhân', 'Ảnh đại diện, ảnh bìa, tiểu sử, chi tiết', () => { ov.remove(); openProfileModal('main'); }),
         mkMenuRow('fa-lock', 'Trung tâm quyền riêng tư', 'Danh sách chặn, đối tượng bài viết, bảo mật', () => { ov.remove(); openSettingsPage('privacy'); }),
         mkMenuRow('fa-search', 'Tìm kiếm trên trang cá nhân', 'Tìm bài viết của bạn theo từ khóa', async () => {
           ov.remove();
@@ -1555,11 +1769,34 @@ function openMyProfileSettingsModal(initialView = 'menu') {
         <div class="flex gap-3"><i class="fas fa-globe text-blue-400 mt-0.5 w-5 text-center"></i><span>Người khác vẫn có thể tìm thấy tên bạn và gửi lời mời kết bạn.</span></div>`;
       const btn = el('button', `w-full py-3 rounded-xl font-bold text-sm text-white ${locked ? 'bg-red-600 hover:bg-red-500' : 'bg-[#1877f2] hover:bg-[#166fe5]'}`, locked ? 'Mở khóa trang cá nhân' : 'Khóa bảo vệ trang cá nhân');
       btn.onclick = async () => {
-        await root.child(`users/${me.uid}/profileLocked`).set(locked ? null : true).catch(fail);
-        showToast(locked ? 'Đã mở khóa trang cá nhân' : '🔒 Đã khóa bảo vệ trang cá nhân!', 'emerald');
+        const nextLocked = !locked;
+        await root.child(`users/${me.uid}/profileLocked`).set(nextLocked ? true : null).catch(fail);
         draw();
+        const sh = el('div', 'fixed inset-0 z-[130] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4');
+        const c = el('div', 'glass-card w-full max-w-md rounded-b-none sm:rounded-2xl p-5 pb-6 text-center space-y-3 shadow-2xl');
+        c.innerHTML = `<div class="w-10 h-1 rounded-full bg-white/25 mx-auto"></div><div class="w-14 h-14 mx-auto rounded-full bg-blue-600 text-white flex items-center justify-center text-2xl shadow-lg"><i class="fas fa-user-shield"></i></div><h3 class="font-extrabold text-lg">${nextLocked ? 'Bạn đã khóa bảo vệ trang cá nhân' : 'Bạn đã mở khóa trang cá nhân'}</h3><p class="text-xs sm:text-sm text-gray-300">${nextLocked ? 'Chỉ bạn bè mới xem được ảnh, bài viết và tin trên trang cá nhân của bạn.' : 'Sẽ có thêm nhiều người có thể xem ảnh, bài viết và tin trên trang cá nhân của bạn.'}</p><button type="button" id="lkPopOk" class="w-full py-2.5 rounded-xl bg-[#1877f2] text-white font-bold text-sm">OK</button>`;
+        sh.append(c); document.body.append(sh);
+        $('lkPopOk').onclick = () => sh.remove();
+        sh.onclick = e => { if (e.target === sh) sh.remove(); };
       };
       box.append(top, rules, btn); body.append(box);
+    } else if (cur === 'tagging') {
+      titleEl.textContent = 'Trang cá nhân và gắn thẻ';
+      const wPriv = u.wallPrivacy || 'public', allowStShare = u.allowStoryShare !== false, revTag = !!u.reviewTags;
+      body.append(el('div', 'font-extrabold text-sm', 'Xem và chia sẻ'), el('div', 'text-xs text-gray-400', 'Ai có thể đăng lên trang cá nhân của bạn?'));
+      [['public', '🌐 Mọi người'], ['friends', '👥 Bạn bè'], ['onlyme', '🔒 Chỉ mình tôi']].forEach(([v, lb]) => {
+        const r = el('label', 'acc-rad-row bg-[#242526] rounded-xl px-3.5 py-2.5 text-sm');
+        r.innerHTML = `<span>${lb}</span><input type="radio" name="wallPrv" ${wPriv === v ? 'checked' : ''}>`;
+        r.querySelector('input').onchange = () => { root.child(`users/${me.uid}/wallPrivacy`).set(v); showToast('Đã lưu cài đặt trang cá nhân', 'emerald'); };
+        body.append(r);
+      });
+      const t1 = el('label', 'u433-row w-full justify-between p-3.5 rounded-xl bg-[#242526] text-xs sm:text-sm');
+      t1.innerHTML = `<div><div class="font-bold">Cho phép người khác chia sẻ bài viết lên tin của họ?</div><div class="text-[11px] text-gray-400">Khi bạn tạo bài viết công khai, mọi người có thể chia sẻ lên Story 24h</div></div><input type="checkbox" ${allowStShare ? 'checked' : ''} class="u433-in"><span class="u433-sw"></span>`;
+      t1.querySelector('input').onchange = e => root.child(`users/${me.uid}/allowStoryShare`).set(e.target.checked);
+      const t2 = el('label', 'u433-row w-full justify-between p-3.5 rounded-xl bg-[#242526] text-xs sm:text-sm');
+      t2.innerHTML = `<div><div class="font-bold">Xem lại thẻ mọi người thêm vào bài viết của bạn?</div><div class="text-[11px] text-gray-400">Kiểm soát trước khi thẻ xuất hiện công khai</div></div><input type="checkbox" ${revTag ? 'checked' : ''} class="u433-in"><span class="u433-sw"></span>`;
+      t2.querySelector('input').onchange = e => root.child(`users/${me.uid}/reviewTags`).set(e.target.checked || null);
+      body.append(el('div', 'font-extrabold text-sm pt-2', 'Gắn thẻ & Xem lại'), t1, t2);
     } else if (cur === 'archive' || cur === 'trash') {
       const isTrash = cur === 'trash';
       titleEl.textContent = isTrash ? 'Thùng rác' : 'Kho lưu trữ';
