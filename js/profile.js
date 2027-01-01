@@ -579,21 +579,41 @@ function renderProfilePage() {
 
   const frCard = el('div', 'glass-card p-4 space-y-3'), frHead = el('div', 'flex items-center justify-between');
   const mutTot = !isMe ? getMutualFriends(uid).length : 0;
-  frHead.append((() => { const d = el('div'); d.append(el('h3', 'font-bold text-base', 'Bạn bè'), el('div', 'text-xs text-gray-400', `${myFriends.length} người bạn${mutTot ? ` (${mutTot} bạn chung)` : ''}`)); return d; })());
-  const seeFr = el('button', 'text-xs text-blue-400 hover:underline', 'Xem tất cả'); seeFr.onclick = () => setProfileTab('friends'); frHead.append(seeFr);
+  frHead.append((() => {
+    const d = el('div');
+    d.append(el('h3', 'font-extrabold text-base sm:text-lg leading-tight', 'Bạn bè'), el('div', 'text-xs text-gray-400 mt-0.5', `${myFriends.length} người bạn${mutTot ? ` · ${mutTot} bạn chung` : ''}`));
+    return d;
+  })());
+  const topFrBtn = el('button', 'text-xs sm:text-sm font-semibold text-blue-400 hover:underline', isMe ? 'Tìm bạn bè' : 'Xem tất cả');
+  topFrBtn.type = 'button';
+  topFrBtn.onclick = () => isMe ? (friendsPageTab = 'reqs', openFriendsPage()) : setProfileTab('friends');
+  frHead.append(topFrBtn);
   frCard.append(frHead);
+
   if (myFriends.length) {
     const fg = el('div', 'grid grid-cols-3 gap-2');
     myFriends.slice(0, 6).forEach(fid => {
-      const box = el('div', 'cursor-pointer space-y-0.5'); box.onclick = () => openProfilePage(fid);
+      const box = el('div', 'rounded-xl overflow-hidden bg-[#242526] border border-white/10 cursor-pointer flex flex-col hover:brightness-110 transition shadow-sm');
+      box.onclick = () => openProfilePage(fid);
       const u2 = users[fid] || {}, im = safeImg(u2.avatar), mut = fid !== me.uid ? getMutualFriends(fid).length : 0;
-      if (im) { const img = el('img', 'w-full aspect-square object-cover rounded-xl'); img.src = im; box.append(img); }
-      else { const av = makeAvatar(fid, 'w-full aspect-square text-xl rounded-xl'); av.classList.remove('rounded-full'); box.append(av); }
-      box.append(el('div', 'text-xs font-medium truncate', u2.name || 'User'));
-      if (mut) box.append(el('div', 'text-[10px] text-gray-400', `${mut} bạn chung`));
+      const media = el('div', 'w-full aspect-square bg-[#3A3B3C] relative overflow-hidden flex items-center justify-center');
+      if (im) {
+        const img = el('img', 'w-full h-full object-cover block'); img.src = im; media.append(img);
+      } else {
+        media.innerHTML = `<svg viewBox="0 0 80 80" class="w-full h-full block" fill="none"><rect width="80" height="80" fill="#D8DADF"/><circle cx="40" cy="30" r="15" fill="#8A8D91"/><path d="M13 78c2-16 14-24 27-24s25 8 27 24" fill="#8A8D91"/></svg>`;
+      }
+      if (isUserOnline(fid)) media.append(el('span', 'absolute bottom-1.5 right-1.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#242526]'));
+      const cap = el('div', 'p-2 flex-1 flex flex-col justify-between gap-0.5');
+      cap.append(el('div', 'text-xs font-bold leading-snug line-clamp-2', u2.name || 'Người dùng'));
+      if (mut) cap.append(el('div', 'text-[10.5px] text-gray-400 truncate', `${mut} bạn chung`));
+      box.append(media, cap);
       fg.append(box);
     });
-    frCard.append(fg);
+    const allFrBtn = el('button', 'w-full py-2 rounded-xl bg-[#242526] hover:bg-white/10 border border-white/10 text-xs sm:text-sm font-bold', 'Xem tất cả bạn bè');
+    allFrBtn.type = 'button'; allFrBtn.onclick = () => setProfileTab('friends');
+    frCard.append(fg, allFrBtn);
+  } else {
+    frCard.append(el('div', 'text-xs text-gray-400 py-2', 'Chưa có bạn bè nào.'));
   }
   const sug = Object.keys(users).filter(x => x !== me.uid && !friendsMap[me.uid]?.[x] && !isBlocked(x)).slice(0, 3);
   if (isMe && sug.length) {
