@@ -3113,42 +3113,58 @@ function openNoteModal(prefillText=''){
       <button type="button" id="ntShare" class="text-xs font-extrabold text-blue-400">Chia sẻ</button>
     </div>
     <div class="py-3 flex flex-col items-center">
-      <div class="relative z-20 flex flex-col items-start w-full max-w-[240px] -translate-x-3 -mb-2.5">
-        <input id="ntInput" maxlength="60" placeholder="Chia sẻ suy nghĩ..." class="w-full text-center bg-white text-gray-900 placeholder-gray-500 rounded-3xl px-4 py-3 text-sm font-bold outline-none shadow-2xl">
-        <span class="w-3.5 h-3.5 rounded-full bg-white shadow ml-10 -mt-1.5"></span>
-        <span class="w-2 h-2 rounded-full bg-white shadow ml-13 mt-0.5"></span>
+      <div class="relative z-20 flex flex-col items-start max-w-[230px] -translate-x-4 -mb-2">
+        <textarea id="ntInput" rows="1" maxlength="60" placeholder="Chia sẻ suy nghĩ..." class="w-48 sm:w-52 text-center bg-[#2D2E30] text-white placeholder-gray-400 border border-white/15 rounded-3xl px-4 py-2.5 text-sm font-bold outline-none resize-none overflow-hidden shadow-2xl leading-snug"></textarea>
+        <span class="w-3 h-3 rounded-full bg-[#2D2E30] border border-white/15 shadow" style="margin-left:34px;margin-top:-4px"></span>
+        <span class="w-2 h-2 rounded-full bg-[#2D2E30] border border-white/15 shadow" style="margin-left:44px;margin-top:2px"></span>
       </div>
       <div id="ntAv" class="relative z-10"></div>
     </div>
     <div class="flex justify-center gap-2 text-lg" id="ntEmoRow"></div>
+    <div class="text-[11px] text-gray-400">Hiển thị trên Trang cá nhân & Messenger trong 24 giờ</div>
     ${hasCur?'<div class="pt-2 border-t border-white/10"><button type="button" id="ntDel" class="w-full py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-400 text-xs font-bold">Xóa ghi chú</button></div>':''}`;
   ov.append(card); document.body.append(ov);
   $('ntAv').replaceChildren(makeAvatar(me.uid,'w-24 h-24 text-3xl ring-2 ring-white/40',false));
-  if(prefillText) $('ntInput').value=String(prefillText).slice(0,60);
-  else if(hasCur) $('ntInput').value=cur.text;
+  const inp=$('ntInput');
+  const autoFit=()=>{ inp.style.height='auto'; inp.style.height=Math.min(84,inp.scrollHeight)+'px'; };
+  if(prefillText) inp.value=String(prefillText).slice(0,60);
+  else if(hasCur) inp.value=cur.text;
+  autoFit();
+  inp.oninput=autoFit;
+  inp.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('ntShare').click(); } };
+
   ['😊','🔥','☕','🎧','❤️','🏸'].forEach(em=>{
     const b=el('button','w-9 h-9 rounded-full bg-[#242526] hover:bg-white/15',em); b.type='button';
-    b.onclick=()=>{ $('ntInput').value=($('ntInput').value+' '+em).trim().slice(0,60); $('ntInput').focus(); };
+    b.onclick=()=>{ inp.value=(inp.value+' '+em).trim().slice(0,60); autoFit(); inp.focus(); };
     $('ntEmoRow').append(b);
   });
+
+  const refreshAfterNote=()=>{
+    if(viewMode==='messages') renderMessagesPage();
+    if(viewMode==='profile') renderProfilePage();
+    if(typeof renderStories==='function') renderStories();
+  };
+
   $('ntClose').onclick=()=>ov.remove();
   if($('ntDel')) $('ntDel').onclick=async()=>{
     await root.child(`users/${me.uid}/note`).remove().catch(()=>{});
+    if(users[me.uid]) delete users[me.uid].note;
     if(cur?.storyId) await root.child(`stories/${cur.storyId}`).remove().catch(()=>{});
-    ov.remove(); renderMessagesPage(); showToast('Đã xóa ghi chú');
+    ov.remove(); refreshAfterNote(); showToast('Đã xóa ghi chú');
   };
   $('ntShare').onclick=async()=>{
-    const txt=$('ntInput').value.trim(); if(!txt)return showToast('Nhập ghi chú của bạn','amber');
+    const txt=inp.value.trim(); if(!txt)return showToast('Nhập ghi chú của bạn','amber');
     $('ntShare').disabled=true;
     try{
       if(cur?.storyId) await root.child(`stories/${cur.storyId}`).remove().catch(()=>{});
       const stRef=root.child('stories').push();
       await stRef.set({uid:me.uid,caption:txt,isNoteStory:true,bg:'linear-gradient(135deg,#1e293b,#0f172a)',privacy:'public',at:TS});
       await root.child(`users/${me.uid}/note`).set({text:txt,storyId:stRef.key,at:TS});
-      ov.remove(); renderMessagesPage(); showToast('Đã chia sẻ ghi chú lên Tin & Messenger!','emerald');
+      (users[me.uid]||(users[me.uid]={})).note={text:txt,storyId:stRef.key,at:Date.now()};
+      ov.remove(); refreshAfterNote(); showToast('Đã chia sẻ ghi chú lên Trang cá nhân & Messenger!','emerald');
     }catch(err){ fail(err); $('ntShare').disabled=false; }
   };
-  setTimeout(()=>$('ntInput').focus(),60);
+  setTimeout(()=>{ inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length); },60);
   ov.onclick=e=>{ if(e.target===ov)ov.remove(); };
 }
 

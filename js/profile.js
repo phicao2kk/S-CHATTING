@@ -421,21 +421,29 @@ function renderProfilePage() {
   }
   if ($('pfVisitBtn')) $('pfVisitBtn').onclick = isMe ? () => openVisitorsModal(uid) : null;
 
+  const activeNote = (!isLockedForViewer && u.note && u.note.text && (!u.note.at || Date.now() - u.note.at < 86400000)) ? u.note : null;
+  pfDotParent?.querySelector('.pf-av-note')?.remove();
+  if (activeNote || isMe) {
+    const noteWrap = el('button', 'pf-av-note text-left');
+    noteWrap.type = 'button';
+    const pill = el('span', `pf-av-note-pill line-clamp-2 ${activeNote ? '' : 'is-empty'}`, activeNote ? activeNote.text : 'Tâm trạng hiện tại...');
+    noteWrap.append(pill, el('span', 'pf-av-note-d1'), el('span', 'pf-av-note-d2'));
+    noteWrap.onclick = e => {
+      e.stopPropagation();
+      if (isMe) openNoteModal();
+      else openFriendNoteSheet(uid, activeNote, activeSt.length > 0, true);
+    };
+    pfDotParent?.append(noteWrap);
+  }
+
   const tb = $('pfThoughtBubble');
-  const activeNote = (u.note && u.note.text && (!u.note.at || Date.now() - u.note.at < 86400000)) ? u.note : null;
-  if (u.bio || u.music || activeNote) {
+  if (u.bio || u.music) {
     tb.replaceChildren();
-    if (activeNote) {
-      const nb = el('button', 'inline-flex items-center gap-1.5 mb-1.5 px-3 py-1 rounded-2xl bg-[#242526] border border-white/15 text-xs font-semibold hover:border-blue-500', '💬 ' + activeNote.text);
-      nb.type = 'button';
-      nb.onclick = e => { e.stopPropagation(); isMe ? openNoteModal() : openFriendNoteSheet(uid, activeNote, activeSt.length > 0, true); };
-      tb.append(nb);
-    }
     if (u.bio) tb.append(el('div', 'text-xs sm:text-sm text-gray-300 whitespace-pre-wrap', u.bio));
     if (u.music) tb.append(el('div', 'inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-1 rounded-xl bg-[#242526] border border-white/10 text-xs text-blue-300', '🎵 ' + u.music));
     tb.className = 'mt-1 max-w-md ' + (isMe ? 'cursor-pointer' : '');
   } else if (isMe) {
-    tb.textContent = 'Chia sẻ suy nghĩ...'; tb.className = 'inline-block text-xs bg-[#242526] text-gray-300 px-3 py-1 rounded-2xl mt-1 cursor-pointer';
+    tb.textContent = '+ Thêm tiểu sử...'; tb.className = 'inline-block text-xs text-gray-400 hover:underline mt-1 cursor-pointer';
   } else tb.classList.add('hidden');
   tb.onclick = isMe ? () => openProfileModal('bio') : null;
 

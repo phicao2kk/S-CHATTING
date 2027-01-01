@@ -48,7 +48,15 @@ body{margin:0;background:var(--ux-page);color:var(--ux-ink);font-family:Inter,sy
 .no-scrollbar::-webkit-scrollbar{display:none}.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
 .story-ring{background:linear-gradient(45deg,#1877f2,#38bdf8);padding:2px;box-shadow:0 0 10px rgba(24,119,242,.4)}
 .story-ring.seen{background:#6b7280;box-shadow:none}
-.pf-story-ring{padding:3.5px!important;border-radius:999px;transition:background .25s,box-shadow .25s}
+.pf-av-note{position:absolute;left:-6px;bottom:calc(100% - 14px);z-index:30;max-width:min(210px,58vw);display:flex;flex-direction:column;align-items:flex-start;pointer-events:auto;cursor:pointer}
+@media(min-width:640px){.pf-av-note{left:-4px;bottom:calc(100% - 20px);max-width:240px}}
+.pf-av-note-pill{padding:7px 13px;border-radius:18px;background:rgba(42,43,46,.95);color:#E4E6EB;border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 20px rgba(0,0,0,.45);font-size:12.5px;font-weight:600;line-height:1.3;word-break:break-word;transition:transform .16s var(--ux-spring)}
+.pf-av-note-pill.is-empty{color:#B0B3B8;font-weight:500}
+.pf-av-note:hover .pf-av-note-pill{transform:translateY(-1px)}
+.pf-av-note-d1{width:10px;height:10px;border-radius:999px;background:rgba(42,43,46,.95);border:1px solid rgba(255,255,255,.12);margin-left:18px;margin-top:-3px;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.pf-av-note-d2{width:6px;height:6px;border-radius:999px;background:rgba(42,43,46,.95);margin-left:26px;margin-top:2px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+:root[data-theme="light"] .pf-av-note-pill,:root[data-theme="light"] .pf-av-note-d1,:root[data-theme="light"] .pf-av-note-d2{background:rgba(255,255,255,.97);color:#1C1E21;border-color:rgba(0,0,0,.08);box-shadow:0 6px 16px rgba(0,0,0,.15)}
+:root[data-theme="light"] .pf-av-note-pill.is-empty{color:#65676B}
 .pf-story-ring.unseen{background:linear-gradient(135deg,#1877f2,#38bdf8)!important;box-shadow:0 0 0 3px rgba(56,189,248,.22),0 0 18px rgba(56,189,248,.55)}
 .pf-story-ring.seen{background:#6b7280!important;box-shadow:none}
 
