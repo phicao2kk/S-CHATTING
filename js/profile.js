@@ -689,7 +689,20 @@ function buildFullAboutSection(uid, u, isMe) {
         pBtn.type = 'button'; pBtn.onclick = () => openAboutAudienceModal(key, label, drawRight);
         const eBtn = el('button', 'w-8 h-8 rounded-full hover:bg-white/10 text-xs text-gray-300 flex items-center justify-center');
         eBtn.type = 'button'; eBtn.innerHTML = `<i class="fas ${value ? 'fa-pen' : 'fa-plus'}"></i>`;
-        eBtn.onclick = () => { editing = !editing; drawBox(); };
+        eBtn.onclick = () => {
+          if (key === 'birthday' && typeof openCalendarDobPicker === 'function') {
+            const p0 = parseViDob(value);
+            openCalendarDobPicker({
+              day: p0.day, month: p0.month, year: p0.year,
+              onPick: async ({ day, month, year }) => {
+                await onSave(`${day} tháng ${month}, ${year}`);
+                drawRight();
+              }
+            });
+            return;
+          }
+          editing = !editing; drawBox();
+        };
         acts.append(pBtn, eBtn); top.append(acts);
       }
       box.append(top);
@@ -1025,6 +1038,12 @@ function openAvatarCropModal(file, onSave) {
 }
 
 /* ================== CHỈNH SỬA TRANG CÁ NHÂN KIỂU FACEBOOK ================== */
+function parseViDob(str) {
+  const m = String(str || '').match(/(\d{1,2})\s*(?:tháng|\/|-)\s*(\d{1,2})(?:\s*(?:,|\/|-)\s*(\d{4}))?/i);
+  if (m) return { day: Math.max(1, Math.min(31, +m[1])), month: Math.max(1, Math.min(12, +m[2])), year: m[3] ? +m[3] : (new Date().getFullYear() - 18) };
+  return { day: 14, month: 8, year: new Date().getFullYear() - 18 };
+}
+
 function openProfileModal(initialPane = 'main') {
   closeModal('profileModal');
   $('fbEditPfModal')?.remove();
@@ -1033,7 +1052,7 @@ function openProfileModal(initialPane = 'main') {
   ov.id = 'fbEditPfModal'; ov.style.zIndex = '106';
   const card = el('div', 'glass-card w-full max-w-lg h-[100dvh] sm:h-[88vh] sm:rounded-2xl rounded-none flex flex-col overflow-hidden shadow-2xl');
 
-  const hd = el('div', 'px-4 py-3.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#18191B]');
+  const hd = el('div', 'safe-top px-4 py-3.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#18191B]');
   const backB = el('button', 'w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-sm');
   backB.type = 'button'; backB.innerHTML = '<i class="fas fa-chevron-left"></i>';
   const titleEl = el('h3', 'font-extrabold text-base sm:text-lg', 'Chỉnh sửa trang cá nhân');
@@ -1199,7 +1218,29 @@ function openProfileModal(initialPane = 'main') {
       fields.forEach(f => {
         const w = el('div', 'space-y-1');
         w.append(el('div', 'text-xs font-bold text-gray-400', f.label));
-        if (f.opts) {
+        if (f.k === 'birthday' && typeof openCalendarDobPicker === 'function') {
+          let curDob = f.val || '';
+          const btn = el('button', 'w-full flex items-center justify-between gap-2 bg-[#242526] border border-white/15 hover:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left');
+          btn.type = 'button';
+          const syncBtn = () => {
+            const p0 = parseViDob(curDob);
+            const age = curDob && typeof calcAge === 'function' ? calcAge(p0.day, p0.month, p0.year) : null;
+            btn.innerHTML = `<span class="inline-flex items-center gap-2"><i class="fas fa-calendar-alt text-blue-400"></i><span>${curDob || 'Chọn ngày sinh...'}</span></span><span class="text-xs text-gray-400">${age != null ? age + ' tuổi ' : ''}▾</span>`;
+          };
+          btn.onclick = () => {
+            const p0 = parseViDob(curDob);
+            openCalendarDobPicker({
+              day: p0.day, month: p0.month, year: p0.year,
+              onPick: ({ day, month, year }) => {
+                curDob = `${day} tháng ${month}, ${year}`;
+                syncBtn();
+              }
+            });
+          };
+          syncBtn();
+          w.append(btn);
+          readers[f.k] = () => curDob.trim();
+        } else if (f.opts) {
           const sel = el('select', 'w-full bg-[#242526] border border-white/15 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-500');
           const cInp = f.custom ? el('input', 'hidden w-full bg-[#242526] border border-white/15 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-blue-500 mt-1.5') : null;
           if (cInp) { cInp.maxLength = f.max; cInp.placeholder = f.ph || f.label; }
