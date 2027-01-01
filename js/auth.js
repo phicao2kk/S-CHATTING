@@ -1022,13 +1022,26 @@ function renderSearchPage(){
   const matchUsers=Object.keys(users).filter(uid=>uid!==me.uid&&!isBlocked(uid)&&((users[uid].name||'').toLowerCase().includes(kw)||(users[uid].hometown||'').toLowerCase().includes(kw)));
   const matchGroups=Object.entries(communities).filter(([,g])=>(g.name||'').toLowerCase().includes(kw));
   const sevenDays=Date.now()-7*86400000;
+  const tagEsc=kw.startsWith('#')?kw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):'';
+  const tagRe=tagEsc?new RegExp(`(^|[\\s(\\[{,.;:!?])${tagEsc}(?![0-9A-Za-z_\\u00C0-\\u024F\\u1E00-\\u1EFF])`,'i'):null;
   const matchPosts=Object.entries(posts).reverse().filter(([,p])=>{
     if(isBlocked(p.uid)||!canViewPost(p))return false;
     if($('sfRecent').checked&&(!p.at||p.at<sevenDays))return false;
     if($('sfMedia').checked&&!getPostImages(p).length)return false;
+    const txt=(p.text||'')+' '+(Array.isArray(p.photoCaptions)?p.photoCaptions.join(' '):'');
+    if(tagRe) return tagRe.test(txt);
     const author=(users[p.uid]?.name||'').toLowerCase();
-    return (p.text||'').toLowerCase().includes(kw)||author.includes(kw);
+    return txt.toLowerCase().includes(kw)||author.includes(kw);
   });
+
+  const mobHdr=el('div','flex items-center gap-2 sm:hidden');
+  const mBk=el('button','w-9 h-9 rounded-full bg-[#242526] flex items-center justify-center shrink-0'); mBk.type='button'; mBk.innerHTML='<i class="fas fa-chevron-left"></i>';
+  mBk.onclick=()=>goHome('all');
+  const mIn=el('input','flex-1 bg-[#242526] border border-white/10 rounded-full px-4 py-2 text-sm outline-none');
+  mIn.value=searchQuery; mIn.placeholder='Tìm bài viết, #hashtag...';
+  mIn.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); if(mIn.value.trim()) openSearchPage(mIn.value.trim()); } };
+  mobHdr.append(mBk,mIn);
+  wrap.append(mobHdr);
 
   if((searchFilter==='all'||searchFilter==='people')&&matchUsers.length){
     const card=el('div','glass-card p-4 space-y-3');

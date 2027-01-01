@@ -1,4 +1,4 @@
-let cpLayout='classic';
+let cpLayout='classic', cpSelectedFiles=[];
 function setCpLayout(ly){
   cpLayout=ly||'classic';
   document.querySelectorAll('.cpl-btn').forEach(b=>{
@@ -7,40 +7,130 @@ function setCpLayout(ly){
   });
   renderPostPreviewGrid();
 }
+function addPostPhotos(fileList){
+  const incoming=[...(fileList||[])].filter(f=>f&&f.type?.startsWith('image/'));
+  if(!incoming.length)return;
+  incoming.forEach(f=>{
+    if(cpSelectedFiles.length<8) cpSelectedFiles.push({file:f,url:URL.createObjectURL(f),caption:'',dataUrl:''});
+  });
+  if(cpSelectedFiles.length){
+    $('postPreviewWrap').classList.remove('hidden');
+    setCpLayout(cpLayout);
+    syncCpTextWrap();
+  }
+}
 function renderPostPreviewGrid(){
-  const files=[...($('postPhoto')?.files||[])].slice(0,8), grid=$('postPreviewGrid');
-  if(!grid)return;
+  const grid=$('postPreviewGrid'); if(!grid)return;
   grid.replaceChildren();
-  const urls=files.map(f=>URL.createObjectURL(f));
-  if(urls.length===1){
-    grid.className='grid grid-cols-1 gap-1.5';
-    const im=el('img','w-full max-h-64 object-contain rounded-xl bg-black/40'); im.src=urls[0]; grid.append(im);
-  }else if(cpLayout==='columns'&&urls.length<=4){
-    grid.className=`grid gap-1 ${urls.length===3?'grid-cols-3':'grid-cols-2'}`;
-    urls.forEach(u=>{ const im=el('img','w-full h-40 object-cover rounded-lg'); im.src=u; grid.append(im); });
-  }else if(cpLayout==='frame'&&urls.length>=3){
+  const cnt=cpSelectedFiles.length;
+  if(!cnt){ $('postPreviewWrap').classList.add('hidden'); $('cpLayoutPicker')?.classList.add('hidden'); syncCpTextWrap(); return; }
+  if($('cpEditPhotosLbl')) $('cpEditPhotosLbl').textContent=cnt>1?`Chỉnh sửa (${cnt})`:'Chỉnh sửa';
+  const urls=cpSelectedFiles.map(x=>x.dataUrl||x.url);
+  const mkThumb=(src,cls,idx)=>{
+    const im=el('img',cls+' cursor-pointer'); im.src=src;
+    im.onclick=()=>openCpEditPhotosModal(idx);
+    return im;
+  };
+  if(cnt===1){
+    grid.className='grid grid-cols-1 gap-1';
+    grid.append(mkThumb(urls[0],'w-full max-h-64 object-contain bg-black/40',0));
+  }else if(cpLayout==='columns'&&cnt<=4){
+    grid.className=`grid gap-1 ${cnt===3?'grid-cols-3':'grid-cols-2'}`;
+    urls.forEach((u,i)=>grid.append(mkThumb(u,'w-full h-44 object-cover',i)));
+  }else if(cpLayout==='frame'&&cnt>=3){
     grid.className='space-y-1';
-    const top=el('img','w-full h-40 object-cover rounded-lg'); top.src=urls[0];
-    const bot=el('div',`grid gap-1 ${urls.length===3?'grid-cols-2':'grid-cols-3'}`);
-    urls.slice(1,4).forEach(u=>{ const im=el('img','w-full h-24 object-cover rounded-lg'); im.src=u; bot.append(im); });
+    const top=mkThumb(urls[0],'w-full h-44 object-cover',0);
+    const bot=el('div',`grid gap-1 ${cnt===3?'grid-cols-2':'grid-cols-3'}`);
+    urls.slice(1,4).forEach((u,i)=>bot.append(mkThumb(u,'w-full h-28 object-cover',i+1)));
     grid.append(top,bot);
+  }else if(cnt===3){
+    grid.className='grid grid-cols-2 gap-1 h-64';
+    grid.append(
+      mkThumb(urls[0],'w-full h-full object-cover row-span-2',0),
+      mkThumb(urls[1],'w-full h-full object-cover',1),
+      mkThumb(urls[2],'w-full h-full object-cover',2)
+    );
   }else{
-    grid.className='grid grid-cols-2 gap-1.5';
+    grid.className='grid grid-cols-2 gap-1';
     urls.slice(0,4).forEach((u,idx)=>{
-      const box=el('div','relative h-32 rounded-lg overflow-hidden');
+      const box=el('div','relative h-36 overflow-hidden cursor-pointer');
+      box.onclick=()=>openCpEditPhotosModal(idx);
       const im=el('img','w-full h-full object-cover'); im.src=u; box.append(im);
-      if(idx===3&&urls.length>4) box.append(el('div','absolute inset-0 bg-black/60 text-white font-extrabold text-lg flex items-center justify-center','+'+(urls.length-4)));
+      if(idx===3&&cnt>4) box.append(el('div','absolute inset-0 bg-black/60 text-white font-extrabold text-xl flex items-center justify-center','+'+(cnt-4)));
       grid.append(box);
     });
   }
-  $('cpLayoutPicker')?.classList.toggle('hidden',files.length<2);
+  $('cpLayoutPicker')?.classList.toggle('hidden',cnt<2);
+}
+function openCpEditPhotosModal(focusIdx=0){
+  $('cpEditPhotosModal')?.remove();
+  const ov=el('div','fixed inset-0 z-[120] bg-[#0F1012] sm:bg-black/85 sm:backdrop-blur-sm flex items-center justify-center p-0 sm:p-4');
+  ov.id='cpEditPhotosModal';
+  const card=el('div','glass-card w-full max-w-lg h-[100dvh] sm:h-[86vh] sm:rounded-2xl rounded-none flex flex-col overflow-hidden shadow-2xl');
+  card.innerHTML=`
+    <div class="safe-top px-4 py-3 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#18191B]">
+      <span class="w-12"></span>
+      <h3 class="font-extrabold text-base">Chỉnh sửa (${cpSelectedFiles.length})</h3>
+      <button type="button" id="cpeDoneBtn" class="text-sm font-extrabold text-blue-400">Xong</button>
+    </div>
+    <div id="cpeList" class="p-3 sm:p-4 space-y-4 overflow-y-auto flex-1"></div>`;
+  ov.append(card); document.body.append(ov);
+
+  const draw=()=>{
+    const list=$('cpeList'); if(!list)return;
+    list.replaceChildren();
+    card.querySelector('h3').textContent=`Chỉnh sửa (${cpSelectedFiles.length})`;
+    if(!cpSelectedFiles.length){ ov.remove(); renderPostPreviewGrid(); return; }
+    cpSelectedFiles.forEach((item,idx)=>{
+      const box=el('div','rounded-2xl overflow-hidden bg-[#18191B] border border-white/10 space-y-2');
+      box.id=`cpeItem_${idx}`;
+      const imgWrap=el('div','relative bg-black');
+      const im=el('img','w-full max-h-80 object-contain mx-auto'); im.src=item.dataUrl||item.url;
+      const topActs=el('div','absolute top-2.5 inset-x-2.5 flex items-center justify-between');
+      const edB=el('button','px-3 py-1.5 rounded-xl bg-black/75 hover:bg-black text-white text-xs font-bold border border-white/15 flex items-center gap-1.5');
+      edB.type='button'; edB.innerHTML='<i class="fas fa-crop-alt"></i><span>Chỉnh sửa</span>';
+      edB.onclick=()=>{
+        if(typeof openChatPhotoEditor!=='function') return showToast('Trình chỉnh sửa đang tải','amber');
+        openChatPhotoEditor({
+          file:item.dataUrl?null:item.file,
+          src:item.dataUrl||'',
+          onSend:newDataUrl=>{
+            cpSelectedFiles[idx].dataUrl=newDataUrl;
+            cpSelectedFiles[idx].url=newDataUrl;
+            draw(); renderPostPreviewGrid();
+          }
+        });
+      };
+      const rmB=el('button','w-8 h-8 rounded-full bg-black/75 hover:bg-red-600 text-white border border-white/15 flex items-center justify-center text-sm','✕');
+      rmB.type='button'; rmB.title='Gỡ ảnh này';
+      rmB.onclick=()=>{ cpSelectedFiles.splice(idx,1); draw(); renderPostPreviewGrid(); };
+      topActs.append(edB,rmB);
+      imgWrap.append(im,topActs);
+
+      const cap=el('input','w-full bg-transparent px-3.5 py-2.5 text-sm outline-none placeholder-gray-400 border-t border-white/10');
+      cap.placeholder='Thêm chú thích...'; cap.maxLength=300; cap.value=item.caption||'';
+      cap.oninput=()=>{ item.caption=cap.value; };
+      box.append(imgWrap,cap);
+      list.append(box);
+    });
+  };
+  draw();
+  if(focusIdx>0) setTimeout(()=>$(`cpeItem_${focusIdx}`)?.scrollIntoView({behavior:'smooth',block:'start'}),40);
+  $('cpeDoneBtn').onclick=()=>{ ov.remove(); renderPostPreviewGrid(); };
+  ov.onclick=e=>{ if(e.target===ov){ ov.remove(); renderPostPreviewGrid(); } };
 }
 $('postPhoto').onchange=e=>{
-  const files=[...e.target.files].slice(0,8); if(!files.length)return clearPostPhoto();
-  cpLayout='classic'; setCpLayout('classic');
-  $('postPreviewWrap').classList.remove('hidden');
+  addPostPhotos(e.target.files);
+  e.target.value='';
 };
-function clearPostPhoto(){ cpLayout='classic'; $('postPhoto').value=''; $('postPreviewGrid').replaceChildren(); $('cpLayoutPicker')?.classList.add('hidden'); $('postPreviewWrap').classList.add('hidden'); }
+function clearPostPhoto(){
+  cpLayout='classic';
+  cpSelectedFiles.forEach(x=>{ if(x.url&&x.url.startsWith('blob:'))URL.revokeObjectURL(x.url); });
+  cpSelectedFiles=[];
+  $('postPhoto').value=''; $('postPreviewGrid').replaceChildren();
+  $('cpLayoutPicker')?.classList.add('hidden'); $('postPreviewWrap').classList.add('hidden');
+  syncCpTextWrap();
+}
 let currentFeeling='', feelTab='feeling';
 const FEELINGS=[['😊','hạnh phúc'],['😇','có phúc'],['🥰','được yêu'],['😔','buồn'],['😍','đáng yêu'],['😁','biết ơn'],['🤩','hào hứng'],['💞','đang yêu'],['🤪','điên'],['😌','cảm kích'],['😄','sung sướng'],['🥳','tuyệt vời'],['😜','khờ khạo'],['🎉','vui vẻ'],['😎','ngầu'],['😴','thư giãn'],['🙂','thú vị'],['💪','tích cực'],['☕','thoải mái']];
 const ACTIVITIES=[['🎮','Đang chơi game'],['🏸','Đang chơi cầu lông'],['🎧','Đang nghe nhạc'],['☕','Đang uống cà phê'],['✈️','Đang đi du lịch'],['📚','Đang đọc sách'],['🎬','Đang xem phim'],['💻','Đang làm việc'],['🍜','Đang ăn uống'],['🏃','Đang tập thể dục']];
@@ -141,7 +231,7 @@ function toggleCpAi(){
   $('cpAiBtn').classList.toggle('border-blue-500',c.checked);
 }
 function syncCpTextWrap(){
-  const w=$('cpTextWrap'), i=$('postInput'), hasBg=!!cpBg&&!$('postPhoto').files.length;
+  const w=$('cpTextWrap'), i=$('postInput'), hasBg=!!cpBg&&!cpSelectedFiles.length;
   w.style.background=hasBg?cpBg:'transparent';
   w.className=hasBg?'rounded-2xl p-4 min-h-[160px] flex flex-col justify-between transition-all':'rounded-2xl transition-all relative';
   i.className=hasBg?'w-full bg-transparent text-white text-center text-lg font-extrabold outline-none resize-none placeholder-white/70 my-auto':'w-full bg-transparent text-sm sm:text-base outline-none resize-none placeholder-gray-400 p-2';
@@ -168,8 +258,8 @@ $('cpEmoBtn').onclick=e=>{
 };
 
 $('createPostForm').onsubmit=async e=>{
-  e.preventDefault(); const text=$('postInput').value.trim(), files=[...$('postPhoto').files].slice(0,8);
-  if(!text&&!files.length&&!currentFeeling&&!currentCheckin&&!currentMilestone)return; $('postBtn').disabled=true;
+  e.preventDefault(); const text=$('postInput').value.trim(), items=cpSelectedFiles.slice(0,8);
+  if(!text&&!items.length&&!currentFeeling&&!currentCheckin&&!currentMilestone)return; $('postBtn').disabled=true;
   try{
     const post={uid:me.uid,text,privacy:$('postPrivacySelect')?.value||'public',at:TS};
     if($('postAiFlag')?.checked){ post.ai=true; $('postAiFlag').checked=false; $('cpAiLbl').textContent='🤖 Nhãn AI đang tắt'; }
@@ -177,11 +267,12 @@ $('createPostForm').onsubmit=async e=>{
     if(postTags.length) post.tags=postTags;
     if(currentCheckin) post.checkin=currentCheckin;
     if(currentMilestone) post.milestone=currentMilestone;
-    if(cpBg&&!files.length&&text&&text.length<=220) post.bg=cpBg;
-    if(files.length>1&&cpLayout!=='classic') post.layout=cpLayout;
+    if(cpBg&&!items.length&&text&&text.length<=220) post.bg=cpBg;
+    if(items.length>1&&cpLayout!=='classic') post.layout=cpLayout;
+    if(items.some(x=>x.caption&&x.caption.trim())) post.photoCaptions=items.map(x=>(x.caption||'').trim());
     if(viewMode==='profile'&&viewingProfileUid&&viewingProfileUid!==me.uid) post.wallUid=viewingProfileUid;
-    if(files.length===1) post.img=await compressImage(files[0],900,.7);
-    else if(files.length>1) post.imgs=await Promise.all(files.map(f=>compressImage(f,800,.68)));
+    if(items.length===1) post.img=items[0].dataUrl||await compressImage(items[0].file,900,.7);
+    else if(items.length>1) post.imgs=await Promise.all(items.map(x=>x.dataUrl||compressImage(x.file,800,.68)));
     const mod=await moderateContent({text,img:post.img||(post.imgs&&post.imgs[0])||'',source:'Bài viết Bảng tin',alwaysCheckText:true
 });
     if(!mod.safe){ showToast('🚫 '+mod.reason,'red'); $('postBtn').disabled=false; return; }
@@ -820,7 +911,7 @@ function openPostGalleryModal(pid, startIdx=0){
       hRow.append(info);
     }
     topCard.append(hRow);
-    if(cur.text) topCard.append(el('div','text-sm whitespace-pre-wrap break-words',cur.text));
+    if(cur.text){ const tx=el('div','text-sm whitespace-pre-wrap break-words'); appendMentionText(tx,cur.text); topCard.append(tx); }
     const pLikes=cur.likes||{}, pVals=Object.values(pLikes).map(v=>v===true?'👍':v), pMyR=pLikes[me.uid]==null?null:(pLikes[me.uid]===true?'👍':pLikes[me.uid]);
     const pCmtCnt=Object.keys(cur.comments||{}).length;
     if(pVals.length||pCmtCnt) topCard.append(el('div','flex justify-between text-xs text-gray-400',`${pVals.length?[...new Set(pVals)].slice(0,3).join('')+' '+pVals.length:''}`,`${pCmtCnt} bình luận`));
@@ -843,6 +934,8 @@ function openPostGalleryModal(pid, startIdx=0){
       sec.append(im);
 
       const foot=el('div','p-3 space-y-2');
+      const phCap=cur.photoCaptions?.[idx];
+      if(phCap){ const cpEl=el('div','text-xs sm:text-sm whitespace-pre-wrap break-words'); appendMentionText(cpEl,phCap); foot.append(cpEl); }
       if(phVals.length||phCmts.length){
         const st=el('div','flex items-center justify-between text-xs text-gray-400');
         st.append(el('span','',phVals.length?`${[...new Set(phVals)].slice(0,3).join('')} ${phVals.length}`:''),el('span','',phCmts.length?`${phCmts.length} bình luận`:''));

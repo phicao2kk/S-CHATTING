@@ -432,19 +432,41 @@ window.addEventListener('resize',()=>{
 });
 function closeModal(id){ $(id).classList.add('hidden'); }
 
+function appendPlainWithHashtags(container, seg){
+  if(!seg) return;
+  const re=/(^|[\s(\[{,.;:!?])(#[0-9A-Za-z_\u00C0-\u024F\u1E00-\u1EFF]+)/g;
+  let last=0, m;
+  while((m=re.exec(seg))!==null){
+    const preEnd=m.index+m[1].length;
+    if(preEnd>last) container.append(document.createTextNode(seg.slice(last,preEnd)));
+    const tag=m[2];
+    const btn=el('button','mention-link',tag);
+    btn.type='button';
+    btn.onclick=e=>{
+      e.stopPropagation();
+      if($('postViewModal')&&!$('postViewModal').classList.contains('hidden')&&typeof closePostView==='function') closePostView();
+      $('postGalleryModal')?.remove();
+      if(typeof openSearchPage==='function') openSearchPage(tag);
+    };
+    container.append(btn);
+    last=preEnd+tag.length;
+  }
+  if(last<seg.length) container.append(document.createTextNode(seg.slice(last)));
+}
+
 function appendMentionText(container, text){
   if(!text) return;
   const entries=Object.entries(users||{})
     .map(([uid,u])=>({uid,name:(u&&u.name||'').trim(),low:(u&&u.name||'').trim().toLowerCase()}))
     .filter(x=>x.name.length>=2)
     .sort((a,b)=>b.name.length-a.name.length);
-  if(!entries.length){ container.textContent=text; return; }
+  if(!entries.length){ appendPlainWithHashtags(container, text); return; }
 
   const lowText=text.toLowerCase();
   let i=0;
   while(i<text.length){
     const atIdx=text.indexOf('@',i);
-    if(atIdx===-1){ container.append(document.createTextNode(text.slice(i))); break; }
+    if(atIdx===-1){ appendPlainWithHashtags(container,text.slice(i)); break; }
     const validPre=(atIdx===0||/[\s(\[{,.;:!?]/.test(text[atIdx-1]));
     let hit=null;
     if(validPre){
@@ -456,19 +478,20 @@ function appendMentionText(container, text){
       });
     }
     if(hit){
-      if(atIdx>i) container.append(document.createTextNode(text.slice(i,atIdx)));
+      if(atIdx>i) appendPlainWithHashtags(container,text.slice(i,atIdx));
       const rawMention=text.slice(atIdx,atIdx+1+hit.name.length);
       const a=el('button','mention-link',rawMention);
       a.type='button';
       a.onclick=e=>{
         e.stopPropagation();
         if($('postViewModal')&&!$('postViewModal').classList.contains('hidden')&&typeof closePostView==='function') closePostView();
+        $('postGalleryModal')?.remove();
         openProfilePage(hit.uid);
       };
       container.append(a);
       i=atIdx+1+hit.name.length;
     }else{
-      container.append(document.createTextNode(text.slice(i,atIdx+1)));
+      appendPlainWithHashtags(container,text.slice(i,atIdx+1));
       i=atIdx+1;
     }
   }
