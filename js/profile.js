@@ -49,11 +49,19 @@ function findUidByUsername(uname) {
 
 window._countedPfVisits = window._countedPfVisits || {};
 function recordProfileVisit(targetUid) {
-  if (!me || !targetUid || targetUid === me.uid || isBlocked(targetUid)) return;
-  if (window._countedPfVisits[targetUid]) return;
-  window._countedPfVisits[targetUid] = true;
-  root.child(`users/${targetUid}/visitsCount`).transaction(c => (c || 0) + 1).catch(() => {});
-  root.child(`users/${targetUid}/visitsNew`).transaction(c => (c || 0) + 1).catch(() => {});
+  if (!me || me.isOfflineMock || !targetUid || targetUid === '__not_found__' || targetUid === me.uid || isBlocked(targetUid)) return;
+  if (typeof _usersLoaded !== 'undefined' && _usersLoaded && !users[targetUid]) return;
+  const now = Date.now();
+  if (window._countedPfVisits[targetUid] && now - window._countedPfVisits[targetUid] < 300000) return;
+  window._countedPfVisits[targetUid] = now;
+
+  const inc = firebase.database.ServerValue.increment(1);
+  const onErr = err => {
+    delete window._countedPfVisits[targetUid];
+    console.warn('Profile visit write error:', err?.code || err?.message || err);
+  };
+  root.child(`users/${targetUid}/visitsCount`).set(inc).catch(onErr);
+  root.child(`users/${targetUid}/visitsNew`).set(inc).catch(() => {});
   root.child(`users/${targetUid}/recentVisitors/${me.uid}`).set({ at: TS }).catch(() => {});
 }
 
@@ -69,12 +77,13 @@ function openVisitorsModal(uid) {
   const list = Object.entries(u.recentVisitors || {})
     .filter(([vuid]) => vuid !== me.uid && !isBlocked(vuid))
     .sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0));
+  const totalCount = Math.max(u.visitsCount || 0, list.length);
 
   const ov = el('div', 'fixed inset-0 z-[115] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4');
   ov.id = 'visitorsModal';
   const card = el('div', 'glass-card w-full max-w-md rounded-b-none sm:rounded-2xl max-h-[75vh] flex flex-col overflow-hidden shadow-2xl');
   card.style.animation = 'popIn .16s var(--ux-spring)';
-  card.innerHTML = `<div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between"><h3 class="font-extrabold text-base">👣 Khách ghé thăm (${u.visitsCount || 0} lượt)</h3><button type="button" id="visClose" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 text-sm">✕</button></div><div id="visBody" class="p-3 space-y-1.5 overflow-y-auto flex-1"></div>`;
+  card.innerHTML = `<div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between"><h3 class="font-extrabold text-base">👣 Khách ghé thăm (${totalCount} lượt)</h3><button type="button" id="visClose" class="w-8 h-8 rounded-full bg-[#242526] text-gray-300 text-sm">✕</button></div><div id="visBody" class="p-3 space-y-1.5 overflow-y-auto flex-1"></div>`;
   ov.append(card); document.body.append(ov);
 
   const body = $('visBody');
@@ -413,13 +422,18 @@ function renderProfilePage() {
   );
   setOdometer($('pfFriendOd'), myFriends.length);
   setOdometer($('pfPostOd'), userPosts.length);
-  if ($('pfVisitOd')) setOdometer($('pfVisitOd'), u.visitsCount || 0);
+  const validVisitorsCnt = Object.keys(u.recentVisitors || {}).filter(v => v !== uid && !isBlocked(v)).length;
+  if ($('pfVisitOd')) setOdometer($('pfVisitOd'), Math.max(u.visitsCount || 0, validVisitorsCnt));
   if ($('pfVisitNewBadge')) {
-    const vn = isMe ? (u.visitsNew || 0) : 0;
+    const vn = isRealMe ? (u.visitsNew || 0) : 0;
     $('pfVisitNewBadge').textContent = `+${vn}`;
     $('pfVisitNewBadge').classList.toggle('hidden', !vn);
   }
-  if ($('pfVisitBtn')) $('pfVisitBtn').onclick = isMe ? () => openVisitorsModal(uid) : null;
+  if ($('pfVisitBtn')) {
+    $('pfVisitBtn').onclick = isRealMe
+      ? () => openVisitorsModal(uid)
+      : () => showToast('🔒 Chỉ chủ trang cá nhân mới xem được danh sách khách ghé thăm', 'amber');
+  }
 
   const activeNote = (!isLockedForViewer && u.note && u.note.text && (!u.note.at || Date.now() - u.note.at < 86400000)) ? u.note : null;
   pfDotParent?.querySelector('.pf-av-note')?.remove();

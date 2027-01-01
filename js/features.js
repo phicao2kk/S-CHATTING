@@ -757,7 +757,7 @@ auth.onAuthStateChanged(user=>{
     }
     if(typeof updateAdminReportBadges==='function') updateAdminReportBadges();
     if(typeof openOnboardingModal==='function')openOnboardingModal();
-    const sig=Object.entries(users).map(([u,v])=>`${u}|${v.name||''}|${v.username||''}|${v.bio||''}|${v.music||''}|${(v.avatar||'').length}|${(v.cover||'').length}|${v.work||''}|${v.school||''}|${v.address||''}|${v.hometown||''}|${v.birthday||''}|${v.relationship||''}|${v.gender||''}|${v.language||''}|${v.visitsCount||0}|${v.visitsNew||0}|${v.note?.at||''}|${v.note?.text||''}|${Object.keys(v.blocked||{}).join(',')}|${Object.keys(v.sentReqs||{}).join(',')}|${Object.keys(v.highlights||{}).length}|${v.profileLocked?1:0}`).join(';');
+    const sig=Object.entries(users).map(([u,v])=>`${u}|${v.name||''}|${v.username||''}|${v.bio||''}|${v.music||''}|${(v.avatar||'').length}|${(v.cover||'').length}|${v.work||''}|${v.school||''}|${v.address||''}|${v.hometown||''}|${v.birthday||''}|${v.relationship||''}|${v.gender||''}|${v.language||''}|${v.visitsCount||0}|${v.visitsNew||0}|${Object.entries(v.recentVisitors||{}).map(([k,x])=>k+':'+(x?.at||0)).join(',')}|${v.note?.at||''}|${v.note?.text||''}|${Object.keys(v.blocked||{}).join(',')}|${Object.keys(v.sentReqs||{}).join(',')}|${Object.keys(v.highlights||{}).length}|${v.profileLocked?1:0}`).join(';');
     const changed=sig!==_prevUsersSig;
     _prevUsersSig=sig;
     if(changed){
