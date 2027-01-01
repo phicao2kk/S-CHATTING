@@ -657,16 +657,29 @@ function applyRouteFromUrl(){
   else if(p.startsWith('/litchat/room/')&&typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(p.split('/')[3]);
   else if(p.startsWith('/litchat/')) openLcLocationPage(p.slice(9), true);
   else if(p==='/menu') openMenuPage();
+  else if(!_usersLoaded&&(p.startsWith('/@')||p.startsWith('/profile/')||/^\/[a-z0-9._-]+$/i.test(p))){
+    window._pendingUserRoute=p;
+    _navFromPop=false;
+    return;
+  }
   else if(p.startsWith('/@')){
     const target=typeof findUidByUsername==='function'?findUidByUsername(p.slice(2)):null;
-    if(target) openProfilePage(target); else goHome('all');
+    if(target) openProfilePage(target);
+    else if(typeof showProfileNotFoundPage==='function') showProfileNotFoundPage(p);
+    else goHome('all');
   }
-  else if(p.startsWith('/profile/')) openProfilePage(p.split('/')[2]||me.uid);
+  else if(p.startsWith('/profile/')){
+    const pid=p.split('/')[2]||me.uid;
+    if(users[pid]) openProfilePage(pid);
+    else if(typeof showProfileNotFoundPage==='function') showProfileNotFoundPage(p);
+    else goHome('all');
+  }
   else if(p==='/profile') openProfilePage(me.uid);
   else if(/^\/[a-z0-9._-]+$/i.test(p)){
     const target=typeof findUidByUsername==='function'?findUidByUsername(p.slice(1)):null;
     if(target) openProfilePage(target);
     else if(/^\/[a-z0-9-]+$/.test(p)) openLcLocationPage(p.slice(1), true);
+    else if(typeof showProfileNotFoundPage==='function') showProfileNotFoundPage(p);
     else goHome('all');
   }
   else goHome('all');
@@ -723,6 +736,10 @@ auth.onAuthStateChanged(user=>{
   root.child('users').on('value',s=>{
     _usersLoaded=true;
     users=s.val()||{};
+    if(window._pendingUserRoute){
+      window._pendingUserRoute=null;
+      setTimeout(applyRouteFromUrl,0);
+    }
     if(typeof applySyncedPrefs==='function') applySyncedPrefs(users[me.uid]);
     renderMyChrome();
     refreshOpenBoxPresence();

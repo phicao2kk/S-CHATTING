@@ -330,9 +330,24 @@ function showProfileMoreMenu(anchor, uid, u) {
   setTimeout(() => document.addEventListener('click', function h(e) { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', h); } }), 50);
 }
 
+function showProfileNotFoundPage() {
+  hideAllViews(); viewMode = 'profile'; viewingProfileUid = '__not_found__';
+  $('profileLayout').classList.remove('hidden');
+  $('profileLayout')?.firstElementChild?.classList.add('hidden');
+  const body = $('pfBody'); body.replaceChildren();
+  const wrap = el('div', 'min-h-[72vh] flex flex-col items-center justify-center text-center px-4 space-y-3');
+  wrap.innerHTML = `<div class="w-16 h-16 rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center text-2xl"><i class="fas fa-user-slash"></i></div><h2 class="text-xl font-extrabold">Trang này không hiển thị</h2><p class="text-xs sm:text-sm text-gray-400 max-w-sm">Liên kết có thể đã hỏng hoặc tên người dùng không tồn tại trên S-Chat.</p>`;
+  const hb = el('button', 'px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold', 'Đi tới Bảng tin');
+  hb.onclick = () => goHome('all');
+  wrap.append(hb); body.append(wrap);
+}
+
 function renderProfilePage() {
   if (!me || viewMode !== 'profile' || !viewingProfileUid) return;
   parkPostForm();
+  if (viewingProfileUid === '__not_found__' || (typeof _usersLoaded !== 'undefined' && _usersLoaded && !users[viewingProfileUid])) {
+    return showProfileNotFoundPage();
+  }
   const uid = viewingProfileUid, u = users[uid] || {}, isRealMe = uid === me.uid, isMe = isRealMe && !_viewAsPublic;
   const pfTopHead = $('profileLayout')?.firstElementChild;
   if (!isRealMe && isBlocked(uid)) {
@@ -1380,6 +1395,7 @@ function openProfileModal(initialPane = 'main') {
       saveB.onclick = async () => {
         if (!validate()) return;
         const val = inp.value.trim().toLowerCase();
+        (users[me.uid] || (users[me.uid] = {})).username = val || null;
         await root.child(`users/${me.uid}/username`).set(val || null).catch(fail);
         if (typeof setRoute === 'function') setRoute(val ? `/@${val}` : `/profile/${me.uid}/`);
         showToast(val ? `Đã cập nhật URL: /@${val}` : 'Đã gỡ tên người dùng ngắn', 'emerald');
@@ -1702,7 +1718,9 @@ function openMyProfileSettingsModal(initialView = 'menu') {
 
     if (cur === 'menu') {
       titleEl.textContent = 'Cài đặt trang cá nhân';
-      const pfUrl = location.protocol === 'file:' ? `${location.href.split('#')[0]}#/profile/${me.uid}` : `${location.origin}/profile/${me.uid}`;
+      const pfUrl = u.username
+        ? (location.protocol === 'file:' ? `${location.href.split('#')[0]}#/@${u.username}` : `${location.origin}/@${u.username}`)
+        : (location.protocol === 'file:' ? `${location.href.split('#')[0]}#/profile/${me.uid}` : `${location.origin}/profile/${me.uid}`);
       body.append(
         mkMenuRow('fa-at', 'Chỉnh sửa tên người dùng (URL ngắn)', u.username ? `/@${u.username}` : 'Thiết lập đuôi URL riêng không trùng lặp', () => { ov.remove(); openProfileModal('username'); }),
         mkMenuRow('fa-user-plus', 'Người theo dõi và nội dung công khai', 'Quyền riêng tư bài viết, lọc bình luận phù hợp nhất', () => go('follow')),
