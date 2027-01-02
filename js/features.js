@@ -58,7 +58,12 @@ async function openRadarPage(){
   }
   setRadarGpsBlocked(false);
   renderRadarBlips(false);
-  startRadarScanWithGps();
+  if(permState==='granted'&&users[me.uid]?.geo?.lat!=null){
+    runRadarScan();
+    if(Date.now()-(users[me.uid].geo.at||0)>60000&&!_bgGeoInFlight) autoGpsAndScan(false,true);
+  }else{
+    startRadarScanWithGps();
+  }
 }
 
 function startRadarScanWithGps(){
@@ -150,11 +155,33 @@ function setRadarGender(g){
   $('radarPairDist')?.classList.add('hidden');
   runRadarScan(true);
 }
-let _geoWatchId=null, _geoBestTimer=0;
+let _geoWatchId=null, _geoBestTimer=0, _bgGeoInFlight=false, _lastBgGeoAt=0;
+async function syncBgGpsIfGranted(){
+  if(!me||me.isOfflineMock||!navigator.geolocation||_bgGeoInFlight||radarUpdatingGps)return;
+  if(Date.now()-_lastBgGeoAt<45000)return;
+  let allow=false;
+  try{
+    if(navigator.permissions?.query){
+      const p=await navigator.permissions.query({name:'geolocation'});
+      if(p.state==='granted'){ allow=true; localStorage.setItem('schatGpsGranted','1'); }
+      else if(p.state==='denied'){ localStorage.removeItem('schatGpsGranted'); radarGpsGranted=false; return; }
+      else return;
+    }else{
+      allow=localStorage.getItem('schatGpsGranted')==='1';
+    }
+  }catch(_){
+    allow=localStorage.getItem('schatGpsGranted')==='1';
+  }
+  if(!allow)return;
+  _bgGeoInFlight=true;
+  _lastBgGeoAt=Date.now();
+  autoGpsAndScan(false,true);
+}
 function autoGpsAndScan(forceFresh=false, silentBg=false){
   if(!navigator.geolocation){
+    _bgGeoInFlight=false;
     if($('radarScanBtn')) $('radarScanBtn').disabled=false;
-    setRadarGpsBlocked(true,true);
+    if(!silentBg) setRadarGpsBlocked(true,true);
     return;
   }
   if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
@@ -165,11 +192,15 @@ function autoGpsAndScan(forceFresh=false, silentBg=false){
   const commitPos=pos=>{
     if(committed||!pos)return;
     committed=true;
+    _bgGeoInFlight=false;
+    _lastBgGeoAt=Date.now();
     radarUpdatingGps=false;
     if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
     clearTimeout(_geoBestTimer);
     if($('radarScanBtn')) $('radarScanBtn').disabled=false;
-    setRadarGpsBlocked(false);
+    localStorage.setItem('schatGpsGranted','1');
+    if(viewMode==='radar') setRadarGpsBlocked(false);
+    else radarGpsGranted=true;
     const acc=Math.round(pos.coords.accuracy||0);
     const prev=users[me?.uid]?.geo;
     const geo={lat:pos.coords.latitude,lon:pos.coords.longitude,acc,at:Date.now()};
@@ -188,24 +219,37 @@ function autoGpsAndScan(forceFresh=false, silentBg=false){
     clearTimeout(_geoBestTimer);
     if(bestPos){ commitPos(bestPos); return; }
     if(err&&err.code===1){
+      _bgGeoInFlight=false;
       radarUpdatingGps=false;
       if($('radarScanBtn')) $('radarScanBtn').disabled=false;
-      setRadarGpsBlocked(true,true);
-      showToast('Bạn phải cấp phép quyền GPS mới được sử dụng Rada!','red');
+      localStorage.removeItem('schatGpsGranted');
+      if(!silentBg){
+        setRadarGpsBlocked(true,true);
+        showToast('Bạn phải cấp phép quyền GPS mới được sử dụng Rada!','red');
+      }else{
+        radarGpsGranted=false;
+      }
       return;
     }
     navigator.geolocation.getCurrentPosition(commitPos,e2=>{
+      _bgGeoInFlight=false;
       radarUpdatingGps=false;
       if($('radarScanBtn')) $('radarScanBtn').disabled=false;
       if(e2&&e2.code===1){
-        setRadarGpsBlocked(true,true);
-        showToast('Bạn phải cấp phép quyền GPS mới được sử dụng Rada!','red');
+        localStorage.removeItem('schatGpsGranted');
+        if(!silentBg){
+          setRadarGpsBlocked(true,true);
+          showToast('Bạn phải cấp phép quyền GPS mới được sử dụng Rada!','red');
+        }else{
+          radarGpsGranted=false;
+        }
         return;
       }
+      if(silentBg)return;
       if(users[me?.uid]?.geo){
         setRadarGpsBlocked(false);
         showToast('Tín hiệu GPS yếu — đang quét theo vị trí vừa lưu','amber');
-        if(viewMode==='radar'&&!silentBg) runRadarScan();
+        if(viewMode==='radar') runRadarScan();
       }else{
         if($('radarBtnText')) $('radarBtnText').textContent='Quét lại';
         if($('radarStatus')) $('radarStatus').textContent='Chưa bắt được tín hiệu GPS — hãy bật định vị rồi bấm Quét lại.';
@@ -955,6 +999,12 @@ auth.onAuthStateChanged(user=>{
   $('mobileBottomNav').classList.toggle('hidden',!user);
   if(!user||(me&&!me.isOfflineMock))return; me=user;
   checkNotifPrompt();
+  syncBgGpsIfGranted();
+  if(!window._bgGeoVisBound){
+    window._bgGeoVisBound=true;
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) syncBgGpsIfGranted(); });
+    window.addEventListener('pageshow',()=>{ syncBgGpsIfGranted(); });
+  }
   const fallbackName=user.displayName||pendingName||(user.email?user.email.split('@')[0]:'Người dùng');
   const myRef=root.child('users/'+me.uid);
   const needsSetup=u=>!u||(!u.profileCompleted&&(!u.birthday||!u.gender||!u.hasPassword||!u.address||!u.school||!u.hometown));
