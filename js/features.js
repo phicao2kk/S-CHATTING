@@ -500,11 +500,11 @@ function runRadarScan(fast=false){
   const gTxt=radarGender==='all'?'':` (${radarGender})`;
   $('radarStatus').textContent=`Đang quét${gTxt} trong phạm vi ${radarRangeKm>0?radarRangeKm+' km':'toàn bộ'}...`;
   const roadProm=fetchRadarRoadDistances();
-  const t0=performance.now(), waitMs=fast?900:1400;
-  sw.style.transform='';
+  const t0=performance.now(), maxDeg=fast?360:720, dur=fast?900:1400;
   (function frame(now){
     if(viewMode!=='radar'){ radarScanning=false; box.classList.remove('is-scan'); return; }
-    if(now-t0<waitMs) _radarRaf=requestAnimationFrame(frame);
+    const deg=((now-t0)/dur)*360; sw.style.transform=`rotate(${deg%360}deg)`;
+    if(deg<maxDeg) _radarRaf=requestAnimationFrame(frame);
     else{
       roadProm.finally(()=>{
         if(viewMode!=='radar')return;

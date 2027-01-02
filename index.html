@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="LOGO%20S-CHATTING.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="css/app.css?v=2.4">
+<link rel="stylesheet" href="css/app.css?v=2.5">
 <script>
 if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classList.add('auth-checking');
 (function(){
@@ -66,53 +66,7 @@ if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classLis
 </script>
 </head>
 <body class="min-h-screen">
-<!-- From Uiverse.io by Nawsome - https://uiverse.io/Nawsome/cold-liger-90 (MIT License) -->
-<!-- From Uiverse.io by SelfMadeSystem - https://uiverse.io/SelfMadeSystem/pretty-treefrog-77 (MIT License) -->
-<div id="bootSplash">
-  <div class="bs-boxes" aria-hidden="true">
-    <div class="bs-box"><div></div><div></div><div></div><div></div></div>
-    <div class="bs-box"><div></div><div></div><div></div><div></div></div>
-    <div class="bs-box"><div></div><div></div><div></div><div></div></div>
-    <div class="bs-box"><div></div><div></div><div></div><div></div></div>
-  </div>
-  <div class="bs-word" aria-label="S-Chat">
-    <svg height="0" width="0" viewBox="0 0 64 64" class="bs-defs" aria-hidden="true">
-      <defs>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="2" x2="0" y1="62" x1="0" id="bsGradB">
-          <stop stop-color="#973BED"></stop>
-          <stop stop-color="#007CFF" offset="1"></stop>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="0" x2="0" y1="64" x1="0" id="bsGradC">
-          <stop stop-color="#FFC800"></stop>
-          <stop stop-color="#F0F" offset="1"></stop>
-          <animateTransform repeatCount="indefinite" keySplines=".42,0,.58,1;.42,0,.58,1;.42,0,.58,1;.42,0,.58,1;.42,0,.58,1;.42,0,.58,1;.42,0,.58,1;.42,0,.58,1" keyTimes="0; 0.125; 0.25; 0.375; 0.5; 0.625; 0.75; 0.875; 1" dur="8s" values="0 32 32;-270 32 32;-270 32 32;-540 32 32;-540 32 32;-810 32 32;-810 32 32;-1080 32 32;-1080 32 32" type="rotate" attributeName="gradientTransform"></animateTransform>
-        </linearGradient>
-        <linearGradient gradientUnits="userSpaceOnUse" y2="2" x2="0" y1="62" x1="0" id="bsGradD">
-          <stop stop-color="#00E0ED"></stop>
-          <stop stop-color="#00DA72" offset="1"></stop>
-        </linearGradient>
-      </defs>
-    </svg>
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 64 64" class="bs-g">
-      <path stroke-linejoin="round" stroke-linecap="round" stroke-width="7.5" stroke="url(#bsGradB)" d="M 48 15 C 48 9 39 7 31 7 C 19 7 14 13 14 19 C 14 27 23 30 33 32 C 44 34 50 38 50 46 C 50 53 42 57 31 57 C 21 57 14 53 13 47" class="bs-dash" pathLength="360"></path>
-    </svg>
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 28 64" class="bs-g">
-      <path stroke-linejoin="round" stroke-linecap="round" stroke-width="7.5" stroke="url(#bsGradD)" d="M 6 34 H 22" class="bs-dash" pathLength="360"></path>
-    </svg>
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 64 64" class="bs-g">
-      <path stroke-linejoin="round" stroke-linecap="round" stroke-width="8" stroke="url(#bsGradC)" d="M 50 16 A 23 25 0 1 0 50 48" class="bs-spin" pathLength="360"></path>
-    </svg>
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 56 64" class="bs-g">
-      <path stroke-linejoin="round" stroke-linecap="round" stroke-width="7.5" stroke="url(#bsGradB)" d="M 14 7 V 57 V 36 C 14 25 22 22 30 22 C 39 22 44 28 44 38 V 57" class="bs-dash" pathLength="360"></path>
-    </svg>
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 56 64" class="bs-g">
-      <path stroke-linejoin="round" stroke-linecap="round" stroke-width="7.5" stroke="url(#bsGradD)" d="M 42 32 A 14 15 0 1 0 42 46 V 23 V 57" class="bs-dash" pathLength="360"></path>
-    </svg>
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 44 64" class="bs-g">
-      <path stroke-linejoin="round" stroke-linecap="round" stroke-width="7.5" stroke="url(#bsGradB)" d="M 20 10 V 47 C 20 54 25 57 32 57 C 35 57 37 56 38 55 M 10 24 H 34" class="bs-dash" pathLength="360"></path>
-    </svg>
-  </div>
-</div>
+<div id="bootSplash"><img src="LOGO%20S-CHATTING.png" alt="S-Chat"><span>Đang vào S-Chat...</span></div>
 
 <!-- AUTH -->
 <div id="authScreen" class="auth-wrap">
@@ -699,14 +653,9 @@ if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classLis
         </div>
       </div>
 
-      <!-- From Uiverse.io by Valeron-T - https://uiverse.io/Valeron-T/happy-wolverine-36 (MIT License) -->
       <div class="u186-rd" id="radarCircle">
-        <span class="u186-sw" id="radarSweep"></span>
-        <div class="u186-dot u186-dot-1" aria-hidden="true"></div>
-        <div class="u186-dot u186-dot-2" aria-hidden="true"></div>
-        <div class="u186-dot u186-dot-3" aria-hidden="true"></div>
-        <div class="u186-dot u186-dot-4" aria-hidden="true"></div>
-        <div class="u186-dot u186-dot-5" aria-hidden="true"></div>
+        <div class="u186-sw" id="radarSweep"></div>
+        <i class="u186-wv"></i><i class="u186-wv"></i>
         <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 290 290" id="radarLines"></svg>
         <span id="radarRingInnerLbl" class="absolute left-1/2 top-[22%] -translate-x-1/2 text-[9px] font-bold text-emerald-300/75 pointer-events-none">5 km</span>
         <span id="radarRingOuterLbl" class="absolute left-1/2 top-[3%] -translate-x-1/2 text-[9px] font-bold text-emerald-300/90 pointer-events-none">10 km</span>
@@ -1693,15 +1642,15 @@ if(localStorage.getItem('schatSignedIn')==='1')document.documentElement.classLis
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-<script defer src="js/core.js?v=2.4"></script>
-<script defer src="js/auth.js?v=2.4"></script>
-<script defer src="js/swarm.js?v=2.4"></script>
-<script defer src="js/feed.js?v=2.4"></script>
-<script defer src="js/stories.js?v=2.4"></script>
-<script defer src="js/profile.js?v=2.4"></script>
-<script defer src="js/chat.js?v=2.4"></script>
-<script defer src="js/features.js?v=2.4"></script>
-<script defer src="js/addons.js?v=2.4"></script>
-<script defer src="js/litchat.js?v=2.4"></script>
+<script defer src="js/core.js?v=2.5"></script>
+<script defer src="js/auth.js?v=2.5"></script>
+<script defer src="js/swarm.js?v=2.5"></script>
+<script defer src="js/feed.js?v=2.5"></script>
+<script defer src="js/stories.js?v=2.5"></script>
+<script defer src="js/profile.js?v=2.5"></script>
+<script defer src="js/chat.js?v=2.5"></script>
+<script defer src="js/features.js?v=2.5"></script>
+<script defer src="js/addons.js?v=2.5"></script>
+<script defer src="js/litchat.js?v=2.5"></script>
 </body>
 </html>
