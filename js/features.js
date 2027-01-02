@@ -14,10 +14,10 @@ function setRadarGpsBlocked(blocked, permDenied=false){
     const desc=$('radarGpsGateDesc'), btn=$('radarGrantGpsBtn');
     if(desc){
       desc.innerHTML=permDenied
-        ?'Trình duyệt đang <b>từ chối quyền Vị trí (GPS)</b>. Bạn bắt buộc phải cấp phép quyền GPS mới được sử dụng Rada.<br><span class="text-[11px] text-amber-300 block mt-1.5">Nếu trình duyệt không tự hiện hộp thoại hỏi lại: hãy bấm biểu tượng 🔒/⚙️ trên thanh địa chỉ (hoặc vào Cài đặt thiết bị → Vị trí) bật Cho phép, rồi bấm nút bên dưới.</span>'
+        ?'Trình duyệt đang <b>chặn quyền Vị trí (GPS)</b> nên không thể tự bật thông báo hỏi lại.<br><span class="text-[11px] text-amber-300 block mt-1.5">👉 Cách mở: Bấm vào biểu tượng <b>📍 bị gạch chéo</b> ở góc phải thanh địa chỉ (hoặc 🔒/⚙️ bên trái URL) → chọn <b>Luôn cho phép vị trí</b> → xong bấm nút bên dưới.</span>'
         :'Bạn phải cấp phép quyền truy cập GPS trên trình duyệt mới được sử dụng tính năng Rada quét bạn ở gần.';
     }
-    if(btn) btn.querySelector('span').textContent='Cấp phép quyền GPS';
+    if(btn) btn.querySelector('span').textContent=permDenied?'Đã bật xong — Kiểm tra lại GPS':'Cấp phép quyền GPS';
   }
 }
 
@@ -43,7 +43,10 @@ async function openRadarPage(){
       p.onchange=()=>{
         if(viewMode!=='radar')return;
         if(p.state==='denied'){ radarUpdatingGps=false; setRadarGpsBlocked(true,true); }
-        else if(p.state==='granted'&&!radarUpdatingGps&&!radarScanning&&!radarGpsGranted) startRadarScanWithGps();
+        else if(p.state==='granted'){
+          $('webDialogModal')?.classList.add('hidden');
+          if(!radarUpdatingGps&&!radarScanning&&!radarGpsGranted){ setRadarGpsBlocked(false); startRadarScanWithGps(); }
+        }
       };
     }
   }catch(_){}
@@ -75,7 +78,7 @@ function startRadarScanWithGps(){
 function requestRadarGpsPermission(){
   if(!navigator.geolocation) return showToast('Trình duyệt không hỗ trợ GPS','red');
   const btn=$('radarGrantGpsBtn'), t0=Date.now();
-  if(btn){ btn.disabled=true; btn.querySelector('span').textContent='Đang yêu cầu quyền GPS...'; }
+  if(btn){ btn.disabled=true; btn.querySelector('span').textContent='Đang kiểm tra quyền GPS...'; }
   navigator.geolocation.getCurrentPosition(pos=>{
     if(btn){ btn.disabled=false; btn.querySelector('span').textContent='Cấp phép quyền GPS'; }
     setRadarGpsBlocked(false);
@@ -86,12 +89,15 @@ function requestRadarGpsPermission(){
     showToast('✓ Đã cấp quyền GPS! Đang quét Rada...','emerald');
     startRadarScanWithGps();
   },async err=>{
-    if(btn){ btn.disabled=false; btn.querySelector('span').textContent='Cấp phép quyền GPS'; }
+    if(btn){ btn.disabled=false; btn.querySelector('span').textContent='Đã bật xong — Kiểm tra lại GPS'; }
     if(err&&err.code===1){
+      let curPerm='denied';
+      try{ if(navigator.permissions?.query) curPerm=(await navigator.permissions.query({name:'geolocation'})).state; }catch(_){}
+      if(curPerm==='granted'){ setRadarGpsBlocked(false); startRadarScanWithGps(); return; }
       setRadarGpsBlocked(true,true);
       if(Date.now()-t0<450){
-        const reloadNow=await webConfirm('Trình duyệt đang chặn tự bật hộp thoại GPS (hoặc bạn vừa bật lại ở biểu tượng 🔒 và cần tải lại trang). Hãy bật Cho phép Vị trí ở biểu tượng 🔒 rồi tải lại trang để áp dụng!','Tải lại trang',false);
-        if(reloadNow) location.reload();
+        const retry=await webConfirm('Trình duyệt vẫn đang khóa Vị trí nên chưa thể tự bật hộp thoại hỏi lại.\n\n1. Bấm biểu tượng 📍 (có gạch chéo) ở góc phải thanh địa chỉ hoặc 🔒 bên trái URL.\n2. Chọn "Luôn cho phép vị trí" (hoặc Đặt lại quyền).\n3. Bấm "Kiểm tra lại" bên dưới.','Kiểm tra lại',false);
+        if(retry) requestRadarGpsPermission();
       }else{
         showToast('Bạn phải cấp quyền GPS mới được sử dụng Rada!','red');
       }
