@@ -116,23 +116,52 @@ async function runTextWithFallback(groqArgs, gemPrompt, gemOpts) {
   }
 }
 
+const FIREBASE_API_KEY = process.env.FIREBASE_WEB_API_KEY || 'AIzaSyCtGBNx3fW7l5_Du0aWaxNGACT2DabMmOs';
+const _aiRate = new Map();
+
+async function verifyFirebaseUid(req) {
+  const authHeader = String(req.headers.authorization || req.headers.Authorization || '');
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!idToken) return null;
+  try {
+    const r = await fetchWithTimeout(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken })
+    }, 3000);
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => ({}));
+    return j.users?.[0]?.localId || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 module.exports = async (req, res) => {
   if (req.method === 'GET') {
     const gKeys = getKeys('GEMINI_KEYS'), qKeys = getKeys('GROQ_KEYS');
-    let groqTest = 'ok', geminiTest = 'ok';
-    try { await callGroq([{ role: 'user', content: 'Say ok' }], { maxTokens: 10 }); } catch (e) { groqTest = e.message; }
-    try { await callGemini('Say ok', { maxTokens: 10 }); } catch (e) { geminiTest = e.message; }
     return res.status(200).json({
+      ok: true,
       groqCount: qKeys.length,
       geminiCount: gKeys.length,
-      geminiAizaCount: gKeys.filter(k => k.startsWith('AIza')).length,
-      groqTest,
-      geminiTest
+      geminiAizaCount: gKeys.filter(k => k.startsWith('AIza')).length
     });
   }
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
+    const uid = await verifyFirebaseUid(req);
+    if (!uid) return res.status(401).json({ ok: false, error: 'Vui lòng đăng nhập S-Chat để dùng AI' });
+
+    const now = Date.now();
+    if (_aiRate.size > 500) {
+      for (const [k, v] of _aiRate) { if (now > v.resetAt) _aiRate.delete(k); }
+    }
+    const rec = _aiRate.get(uid) || { cnt: 0, resetAt: now + 60000 };
+    if (now > rec.resetAt) { rec.cnt = 0; rec.resetAt = now + 60000; }
+    if (++rec.cnt > 35) return res.status(429).json({ ok: false, error: 'Bạn thao tác AI quá nhanh, thử lại sau 1 phút.' });
+    _aiRate.set(uid, rec);
+
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const action = String(body.action || 'chat');
 

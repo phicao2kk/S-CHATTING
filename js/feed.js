@@ -273,9 +273,13 @@ $('createPostForm').onsubmit=async e=>{
     if(viewMode==='profile'&&viewingProfileUid&&viewingProfileUid!==me.uid) post.wallUid=viewingProfileUid;
     if(items.length===1) post.img=items[0].dataUrl||await compressImage(items[0].file,900,.7);
     else if(items.length>1) post.imgs=await Promise.all(items.map(x=>x.dataUrl||compressImage(x.file,800,.68)));
-    const mod=await moderateContent({text,img:post.img||(post.imgs&&post.imgs[0])||'',source:'Bài viết Bảng tin',alwaysCheckText:true
-});
+    const imgsToCheck=post.img?[post.img]:(post.imgs||[]);
+    const mod=await moderateContent({text,img:imgsToCheck[0]||'',source:'Bài viết Bảng tin',alwaysCheckText:true});
     if(!mod.safe){ showToast('🚫 '+mod.reason,'red'); $('postBtn').disabled=false; return; }
+    for(let i=1;i<imgsToCheck.length;i++){
+      const mImg=await moderateContent({img:imgsToCheck[i],source:`Bài viết Bảng tin (Ảnh ${i+1})`});
+      if(!mImg.safe){ showToast(`🚫 Ảnh ${i+1}: ${mImg.reason}`,'red'); $('postBtn').disabled=false; return; }
+    }
     await root.child('posts').push(post);
     $('postInput').value=''; cpBg=''; clearPostPhoto(); clearFeeling(); clearPostTags(); clearCheckin(); clearMilestone();
     closeModal('createPostModal'); showToast('Đã đăng bài viết','emerald');
@@ -1422,6 +1426,7 @@ function openSinglePost(pid,fallbackUid){
     openProfilePage(fallbackUid);
   }
 }
+let feedLimit=15;
 function renderFeed(){
   if(typeof scheduleOfflineSnapshot==='function') scheduleOfflineSnapshot();
   if(!me||viewMode!=='feed'||!loadedFeed)return;
@@ -1434,7 +1439,18 @@ function renderFeed(){
     if(searchTerm){ const a=((users[p.uid]&&users[p.uid].name)||'').toLowerCase(), b=(p.text||'').toLowerCase(); return a.includes(searchTerm)||b.includes(searchTerm); }
     return true;
   });
-  const nodes=list.map(([id,p])=>renderPostCard(id,p));
+  const hasMore=list.length>feedLimit;
+  const feedEl=$('feed'), prevCards={};
+  [...feedEl.children].forEach(ch=>{ if(ch.dataset?.pid) prevCards[ch.dataset.pid]=ch; });
+  const getPostSig=(id,p)=>{
+    const u=users[p.uid]||{}, cm=p.communityId?communities[p.communityId]:null;
+    return JSON.stringify([p.text,p.at,p.editedAt,p.privacy,p.commentPrivacy,p.likes,p.comments,p.shares,p.pollVotes,p.ai,p.img,p.imgs,savedPosts[id]?1:0,u.name,u.avatar,cm?.name,cm?.members?.[me.uid]?1:0,cm?.pending?.[me.uid]?1:0]);
+  };
+  const nodes=list.slice(0,feedLimit).map(([id,p])=>{
+    const sig=getPostSig(id,p), old=prevCards[id];
+    if(old&&old._sig===sig) return old;
+    const c=renderPostCard(id,p); c._sig=sig; return c;
+  });
   if(filterMode==='all'&&!searchTerm){
     const pymk=buildPymkFeedCard();
     if(pymk){
@@ -1442,6 +1458,13 @@ function renderFeed(){
       nodes.splice(Math.min(window._pymkFeedIdx,nodes.length),0,pymk);
     }
   }
-  if(!nodes.length){ $('feed').replaceChildren(el('div','glass-card p-8 text-center text-gray-400 text-sm','Chưa có bài viết nào phù hợp.')); return; }
-  $('feed').replaceChildren(...nodes);
+  if(hasMore){
+    const moreBtn=el('button','w-full py-3 rounded-2xl glass-card hover:bg-white/5 text-xs sm:text-sm font-bold text-blue-400',`Xem thêm bài viết (${list.length-feedLimit} bài cũ hơn)`);
+    moreBtn.type='button';
+    moreBtn.onclick=()=>{ feedLimit+=15; renderFeed(); };
+    nodes.push(moreBtn);
+  }
+  if(!nodes.length){ feedEl.replaceChildren(el('div','glass-card p-8 text-center text-gray-400 text-sm','Chưa có bài viết nào phù hợp.')); return; }
+  const sameDom=feedEl.children.length===nodes.length&&nodes.every((n,i)=>feedEl.children[i]===n);
+  if(!sameDom) feedEl.replaceChildren(...nodes);
 }

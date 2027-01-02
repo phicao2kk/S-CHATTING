@@ -1157,6 +1157,7 @@ function renderSearchPage(){
   const kw=searchQuery.toLowerCase();
   const matchUsers=Object.keys(users).filter(uid=>uid!==me.uid&&!isBlocked(uid)&&((users[uid].name||'').toLowerCase().includes(kw)||(users[uid].hometown||'').toLowerCase().includes(kw)));
   const matchGroups=Object.entries(communities).filter(([,g])=>(g.name||'').toLowerCase().includes(kw));
+  const matchLcRooms=(typeof lcRooms!=='undefined'?Object.entries(lcRooms):[]).filter(([,r])=>r&&(r.name||'').toLowerCase().includes(kw));
   const sevenDays=Date.now()-7*86400000;
   const tagEsc=kw.startsWith('#')?kw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):'';
   const tagRe=tagEsc?new RegExp(`(^|[\\s(\\[{,.;:!?])${tagEsc}(?![0-9A-Za-z_\\u00C0-\\u024F\\u1E00-\\u1EFF])`,'i'):null;
@@ -1216,9 +1217,37 @@ function renderSearchPage(){
     wrap.append(card);
   }
 
+  if(searchFilter==='all'&&matchLcRooms.length){
+    const card=el('div','glass-card p-4 space-y-2');
+    card.append(el('h3','font-bold text-base','Phòng LitChat'));
+    matchLcRooms.slice(0,5).forEach(([rid,r])=>{
+      const row=el('div','flex items-center justify-between gap-3 p-2 rounded-xl hover:bg-white/5 cursor-pointer');
+      const l=el('div','flex items-center gap-3 min-w-0');
+      l.append(typeof makeLcAvatar==='function'?makeLcAvatar(r.hostUid,'w-10 h-10 text-lg'):makeAvatar(r.hostUid,'w-10 h-10 text-sm'),(()=>{const d=el('div','min-w-0');d.append(el('div','font-bold text-sm truncate',(r.pass?'🔒 ':'')+(r.name||'Phòng nói chuyện')),el('div','text-[11px] text-gray-400',`${r.cat||'Nói Chuyện'} · ${Object.keys(r.members||{}).length} người`));return d;})());
+      row.onclick=()=>{ if(typeof joinLcRoomFromInvite==='function') joinLcRoomFromInvite(rid); };
+      row.append(l,el('button','px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold shrink-0','Vào phòng'));
+      card.append(row);
+    });
+    wrap.append(card);
+  }
+
   if(searchFilter==='all'||searchFilter==='posts'){
     if(matchPosts.length) matchPosts.forEach(([id,p])=>wrap.append(renderPostCard(id,p)));
     else if(searchFilter==='posts') wrap.append(el('div','glass-card p-8 text-center text-sm text-gray-400','Không tìm thấy bài viết nào.'));
+    if(!window._searchLoadedDeep){
+      const deepBtn=el('button','w-full py-2.5 rounded-2xl glass-card hover:bg-white/5 text-xs font-bold text-blue-400','🔎 Tìm thêm trong bài viết cũ hơn');
+      deepBtn.type='button';
+      deepBtn.onclick=async()=>{
+        deepBtn.disabled=true; deepBtn.textContent='⏳ Đang tải thêm bài cũ...';
+        window._searchLoadedDeep=true;
+        try{
+          const s=await root.child('posts').limitToLast(250).once('value');
+          Object.entries(s.val()||{}).forEach(([id,p])=>{ if(!posts[id]) posts[id]=p; });
+          renderSearchPage();
+        }catch(err){ fail(err); }
+      };
+      wrap.append(deepBtn);
+    }
   }
   if(!wrap.children.length) wrap.append(el('div','glass-card p-8 text-center text-sm text-gray-400',`Không tìm thấy kết quả cho "${searchQuery}".`));
 }
@@ -1245,7 +1274,7 @@ function renderFeedSkeleton(){
 let notifRead = JSON.parse(localStorage.getItem('notifRead')||'{}');
 let notifTimes = JSON.parse(localStorage.getItem('notifTimes')||'{}');
 let notifTab = 'all';
-const _notifInit = {posts:false,stories:false,reqs:false,communities:false};
+const _notifInit = {posts:false,stories:false,reqs:false,communities:false,dating:false};
 const _seenNotifIds = new Set();
 
 function getNotifItems(){
@@ -1295,6 +1324,12 @@ function getNotifItems(){
       const id=`cmReq_${cid}_${puid}`;
       list.push({id,src:'communities',type:'communityReq',gid:cid,uid:puid,emoji:'👥',text:`đã yêu cầu tham gia nhóm "${cm.name||'Nhóm'}".`,at:notifTimes[id]||pv?.at||cm.at||Date.now()});
     });
+  });
+  const myDtLikes=users[me.uid]?.datingLikes||{};
+  Object.keys(users).forEach(uid=>{
+    if(uid===me.uid||isBlocked(uid)||!users[uid]?.datingLikes?.[me.uid])return;
+    const isMatch=!!myDtLikes[uid], id=`dt_${uid}_${isMatch?1:0}`;
+    list.push({id,src:'dating',type:'dating',uid,emoji:isMatch?'💖':'💘',text:isMatch?'đã tương hợp Hẹn hò với bạn! Nhắn tin ngay nhé.':'vừa nhấn thích hồ sơ Hẹn hò của bạn.',at:notifTimes[id]||users[uid]?.datingProfile?.at||Date.now()});
   });
   return list.sort((a,b)=>b.at-a.at).slice(0,40);
 }
@@ -1502,6 +1537,7 @@ function buildNotifsHubBody(body, onOpenMessenger=null){
         notifRead[it.id]=1; savePref('notifRead',notifRead); updateNotifBadge();
         if(it.type==='msg'){ if(onOpenMessenger) onOpenMessenger('u:'+it.uid); else openChat(it.uid); }
         else if(it.type==='communityReq') openCommunityDetail(it.gid,'admin');
+        else if(it.type==='dating') openDatingPage();
         else if(it.type==='storyReact'&&it.sid&&stories[it.sid]) viewStory(it.sid,stories[it.sid]);
         else if(it.pid) openSinglePost(it.pid,me.uid);
         else openProfilePage(it.type==='req'?it.uid:me.uid);
@@ -1550,50 +1586,7 @@ function openNotifsPage(){
 }
 function renderNotifsPage(){
   if(!me||viewMode!=='notifs')return;
-  buildNotifsHubBody($('notifPageBody')); return;
-  const items=getNotifItems(), fresh=items.filter(x=>!notifRead[x.id]), older=items.filter(x=>notifRead[x.id]);
-  if(!items.length){ body.append(el('div','glass-card p-8 text-center text-sm text-gray-400','Chưa có thông báo nào.')); return; }
-  const drawGroup=(title,list)=>{
-    if(!list.length)return;
-    body.append(el('div','font-extrabold text-base pt-2 px-1',title));
-    list.forEach(it=>{
-      const u=users[it.uid]||{}, unread=!notifRead[it.id];
-      const row=el('div',`flex items-start gap-3 p-2.5 rounded-2xl cursor-pointer ${unread?'bg-blue-500/10':'hover:bg-white/5'}`);
-      const avWrap=el('div','relative shrink-0'); avWrap.append(makeAvatar(it.uid,'w-14 h-14 text-lg',false));
-      const icMap={req:'bg-blue-600 fa-user-plus',groupReq:'bg-blue-600 fa-users',communityReq:'bg-cyan-600 fa-users',msg:'bg-sky-500 fa-comment-dots',like:'bg-rose-500 fa-heart',storyReact:'bg-rose-500 fa-heart',cmt:'bg-emerald-500 fa-comment'};
-      const badge=el('span',`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full text-[11px] text-white flex items-center justify-center border-2 border-[#0F1012] ${(icMap[it.type]||'bg-blue-600').split(' ')[0]}`);
-      if(it.emoji) badge.textContent=it.emoji; else badge.innerHTML=`<i class="fas ${(icMap[it.type]||'fa-bell').split(' ')[1]}"></i>`;
-      avWrap.append(badge);
-      const txt=el('div','flex-1 min-w-0 text-sm');
-      const line=el('div','break-words'); line.append(el('b','font-bold',u.name||'Người dùng'),' ',el('span','text-gray-300',it.text));
-      txt.append(line,el('div',`text-xs mt-1 ${unread?'text-blue-400 font-semibold':'text-gray-500'}`,fmtTime(it.at)));
-      if(it.type==='req'){
-        const btns=el('div','flex gap-2 mt-2');
-        const ok=el('button','bg-blue-600 text-white text-xs font-bold px-4 py-1.5 rounded-lg','Xác nhận'); ok.onclick=e=>{ e.stopPropagation(); notifRead[it.id]=1; savePref('notifRead',notifRead); acceptFriend(it.uid); updateNotifBadge(); };
-        const no=el('button','bg-[#242526] text-gray-200 text-xs font-bold px-4 py-1.5 rounded-lg','Xóa'); no.onclick=e=>{ e.stopPropagation(); root.child(`friendReqs/${me.uid}/${it.uid}`).remove(); };
-        btns.append(ok,no); txt.append(btns);
-      }else if(it.type==='groupReq'||it.type==='communityReq'){
-        const base=it.type==='groupReq'?'groups':'communities';
-        const btns=el('div','flex gap-2 mt-2');
-        const ok=el('button','bg-blue-600 text-white text-xs font-bold px-4 py-1.5 rounded-lg','Duyệt');
-        ok.onclick=async e=>{ e.stopPropagation(); notifRead[it.id]=1; savePref('notifRead',notifRead); await root.child(`${base}/${it.gid}/members/${it.uid}`).set(true); await root.child(`${base}/${it.gid}/pending/${it.uid}`).remove(); showToast('Đã duyệt thành viên vào nhóm','emerald'); updateNotifBadge(); };
-        const no=el('button','bg-[#242526] text-gray-200 text-xs font-bold px-4 py-1.5 rounded-lg','Từ chối');
-        no.onclick=async e=>{ e.stopPropagation(); await root.child(`${base}/${it.gid}/pending/${it.uid}`).remove(); showToast('Đã từ chối yêu cầu'); updateNotifBadge(); };
-        btns.append(ok,no); txt.append(btns);
-      }
-      row.onclick=()=>{
-        notifRead[it.id]=1; savePref('notifRead',notifRead); updateNotifBadge();
-        if(it.type==='msg') openChat(it.uid);
-        else if(it.type==='groupReq'){ openGroupChat(it.gid); setTimeout(()=>openGroupMembersModal(it.gid),120); }
-        else if(it.type==='communityReq') openCommunityDetail(it.gid,'admin');
-        else if(it.type==='storyReact'&&it.sid&&stories[it.sid]) viewStory(it.sid,stories[it.sid]);
-        else if(it.pid) openSinglePost(it.pid,me.uid);
-        else openProfilePage(it.type==='req'?it.uid:me.uid);
-      };
-      row.append(avWrap,txt); body.append(row);
-    });
-  };
-  drawGroup('Mới',fresh); drawGroup('Hôm nay',older);
+  buildNotifsHubBody($('notifPageBody'));
 }
 function toggleNotifMenu(anchor){
   const existing=document.querySelector('.notif-pan');
@@ -1664,6 +1657,7 @@ function toggleNotifMenu(anchor){
         if(it.type==='msg') openChat(it.uid);
         else if(it.type==='groupReq'){ openGroupChat(it.gid); setTimeout(()=>openGroupMembersModal(it.gid),120); }
         else if(it.type==='communityReq') openCommunityDetail(it.gid,'admin');
+        else if(it.type==='dating') openDatingPage();
         else if(it.type==='storyReact'&&it.sid&&stories[it.sid]) viewStory(it.sid,stories[it.sid]);
         else if(it.pid) openSinglePost(it.pid,me.uid);
         else openProfilePage(it.type==='req'?it.uid:me.uid);

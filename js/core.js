@@ -13,6 +13,34 @@ const auth = fb.auth();
 const root = fb.database().ref('social');
 const TS = firebase.database.ServerValue.TIMESTAMP;
 
+function getRtcIceServers(){
+  const base=[
+    {urls:'stun:stun.l.google.com:19302'},
+    {urls:'stun:stun1.l.google.com:19302'},
+    {urls:'stun:stun2.l.google.com:19302'},
+    {urls:'stun:stun.cloudflare.com:3478'}
+  ];
+  return Array.isArray(window.SCHAT_TURN_SERVERS)?[...base,...window.SCHAT_TURN_SERVERS]:base;
+}
+async function loadTurnServers(){
+  if(location.protocol==='file:'||window._turnLoaded||!me||me.isOfflineMock)return;
+  window._turnLoaded=true;
+  try{
+    const headers={};
+    if(typeof me.getIdToken==='function') headers.Authorization='Bearer '+await me.getIdToken();
+    const r=await fetch('/api/turn',{headers});
+    if(!r.ok)return;
+    const j=await r.json().catch(()=>({}));
+    if(Array.isArray(j.iceServers)&&j.iceServers.length) window.SCHAT_TURN_SERVERS=j.iceServers;
+  }catch(_){}
+}
+function touchChatRoom(uid){
+  if(!me||!uid||uid===me.uid)return;
+  const rk=[me.uid,uid].sort().join('_');
+  (chatReads[rk]||(chatReads[rk]={}))[me.uid]=Date.now();
+  root.child(`chatRead/${rk}/${me.uid}`).set(TS).catch(()=>{});
+}
+
 const VN_PROVINCES = [
   'Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Hải Phòng', 'Cần Thơ',
   'An Giang', 'Bà Rịa - Vũng Tàu', 'Bắc Giang', 'Bắc Kạn', 'Bạc Liêu',
@@ -399,6 +427,38 @@ const isBlocked = uid => isBlockedByMe(uid) || isBlockedMe(uid);
 const isAdmin = () => !!(me && me.email && me.email.toLowerCase() === 'phicao2kk@gmail.com');
 
 let isNetOnline=navigator.onLine, offlineQueue=[];
+function saveOfflineQueue(){
+  if(!me)return;
+  try{
+    const slim=offlineQueue.map(x=>({key:x.key,roomKey:x.roomKey,isGroup:!!x.isGroup,gid:x.gid||null,uid:x.uid||null,payload:x.payload}));
+    localStorage.setItem('schatOfflineQueue_'+me.uid,JSON.stringify(slim));
+  }catch(_){}
+}
+function loadOfflineQueue(){
+  if(!me)return;
+  try{
+    const arr=JSON.parse(localStorage.getItem('schatOfflineQueue_'+me.uid)||'[]');
+    if(Array.isArray(arr)) offlineQueue=arr;
+  }catch(_){}
+}
+function pushOfflineQueue(item){
+  offlineQueue.push(item);
+  saveOfflineQueue();
+}
+function flushOfflineQueue(){
+  if(!me||me.isOfflineMock||!isNetOnline||!offlineQueue.length)return;
+  const q=offlineQueue.splice(0,offlineQueue.length);
+  saveOfflineQueue();
+  q.forEach((item,idx)=>{
+    const targetRef=item.ref||(item.isGroup?root.child(`groups/${item.gid}/messages`):root.child('chats/'+item.roomKey));
+    setTimeout(()=>targetRef.push(item.payload).then(()=>{
+      window._refreshMsgListSnippets?.();
+      if(typeof renderFriends==='function')renderFriends();
+    }).catch(err=>{
+      offlineQueue.push(item); saveOfflineQueue(); fail(err);
+    }),idx*120);
+  });
+}
 function isUserOnline(uid){
   if(!uid)return false;
   if(me&&uid!==me.uid&&isBlocked(uid)) return false;
@@ -821,9 +881,13 @@ function checkAiCooldown(ms = 10000) {
 }
 
 async function callAiApi(payload) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (me && typeof me.getIdToken === 'function') {
+    try { headers.Authorization = 'Bearer ' + await me.getIdToken(); } catch (_) {}
+  }
   const r = await fetch('/api/ai', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload)
   });
   const j = await r.json().catch(() => ({}));

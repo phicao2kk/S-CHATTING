@@ -112,6 +112,17 @@ function openProfilePage(uid) {
   if (viewingProfileUid === me.uid) { moveRail(2); document.querySelectorAll('.u041-tab').forEach(b => b.classList.remove('is-cur')); }
   else recordProfileVisit(viewingProfileUid);
   renderProfilePage(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  const targetUid = viewingProfileUid;
+  if (me && !me.isOfflineMock && targetUid && targetUid !== '__not_found__') {
+    root.child('posts').orderByChild('uid').equalTo(targetUid).limitToLast(50).once('value', snap => {
+      const extra = snap.val() || {};
+      let added = false;
+      Object.entries(extra).forEach(([pid, p]) => {
+        if (!posts[pid]) { posts[pid] = p; added = true; }
+      });
+      if (added && viewMode === 'profile' && viewingProfileUid === targetUid) renderProfilePage();
+    }).catch(() => {});
+  }
 }
 
 function setProfileTab(tab) {

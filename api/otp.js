@@ -188,10 +188,14 @@ module.exports = async (req, res) => {
     if (body.action === 'verify-delete') {
       if (!uid) return res.status(404).json({ error: 'Không tìm thấy tài khoản để xóa' });
       const dbBase = `https://fir-s-schatting-default-rtdb.asia-southeast1.firebasedatabase.app/social`;
+      const frSnap = await fetch(`${dbBase}/friends/${uid}.json?access_token=${tk}`).then(r => r.json()).catch(() => null);
+      const friendIds = frSnap && typeof frSnap === 'object' ? Object.keys(frSnap) : [];
       await Promise.all([
         fetch(`${dbBase}/users/${uid}.json?access_token=${tk}`, { method: 'DELETE' }),
         fetch(`${dbBase}/friends/${uid}.json?access_token=${tk}`, { method: 'DELETE' }),
-        fetch(`${dbBase}/friendReqs/${uid}.json?access_token=${tk}`, { method: 'DELETE' })
+        fetch(`${dbBase}/friendReqs/${uid}.json?access_token=${tk}`, { method: 'DELETE' }),
+        fetch(`${dbBase}/litchat/profiles/${uid}.json?access_token=${tk}`, { method: 'DELETE' }),
+        ...friendIds.map(fid => fetch(`${dbBase}/friends/${fid}/${uid}.json?access_token=${tk}`, { method: 'DELETE' }))
       ]).catch(() => {});
       const dr = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${sa.project_id}/accounts:delete`, {
         method: 'POST', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' },

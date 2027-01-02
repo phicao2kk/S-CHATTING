@@ -167,10 +167,7 @@ function handleNetChange(online){
   if(typeof syncOfflineUI==='function') syncOfflineUI(online);
   renderMyChrome(); refreshOpenBoxPresence();
   [...Object.values(boxes), window._fullChatBox].filter(Boolean).forEach(b=>b.syncNetBanner&&b.syncNetBanner(prev));
-  if(online&&offlineQueue.length){
-    const q=offlineQueue.splice(0,offlineQueue.length);
-    q.forEach((item,idx)=>{ setTimeout(()=>item.ref.push(item.payload).then(()=>{ window._refreshMsgListSnippets?.(); renderFriends(); }).catch(fail),idx*120); });
-  }
+  if(online&&typeof flushOfflineQueue==='function') flushOfflineQueue();
 }
 function refreshOpenBoxPresence(){
   Object.values(boxes).forEach(b=>{ b.syncHeader&&b.syncHeader(); b.syncBlockState&&b.syncBlockState(); });
@@ -871,7 +868,8 @@ function mountChatRoom(container, key, opts, mode='popup'){
     const payload={uid:me.uid,text:t,at:TS};
     if(replyState[key]){ payload.replyTo=replyState[key]; delete replyState[key]; replyBar.classList.add('hidden'); }
     if(!isNetOnline){
-      offlineQueue.push({key,roomKey,ref,payload});
+      if(typeof pushOfflineQueue==='function') pushOfflineQueue({key,roomKey,isGroup,gid:opts.gid||null,uid:uid||null,ref,payload});
+      else offlineQueue.push({key,roomKey,ref,payload});
       const qRow=el('div','flex justify-end mt-1.5'), qb=el('div','u078-bub u091-q px-3 py-2 rounded-2xl text-sm bg-blue-600/30 text-white max-w-[78%]');
       qb.append(el('div','',t),el('div','text-[10px] text-blue-300 mt-0.5','Đang gửi...'));
       qRow.append(qb); msgs.append(qRow); msgs.scrollTop=msgs.scrollHeight; syncNetBanner(false);
@@ -1417,11 +1415,7 @@ function speakBusyNotice(text){
 }
 
 function createCallPC(ref, callId, withVideo){
-  const pc=new RTCPeerConnection({iceServers:[
-    {urls:'stun:stun.l.google.com:19302'},
-    {urls:'stun:stun1.l.google.com:19302'},
-    {urls:'stun:stun.cloudflare.com:3478'}
-  ]});
+  const pc=new RTCPeerConnection({iceServers:typeof getRtcIceServers==='function'?getRtcIceServers():[{urls:'stun:stun.l.google.com:19302'}]});
   const fallbackStream=new MediaStream();
   pc.onicecandidate=e=>{
     if(e.candidate) ref.push({uid:me.uid,sysType:'webrtc',callId,ice:e.candidate.toJSON(),at:TS}).catch(()=>{});
@@ -2572,12 +2566,15 @@ function togglePcChatMenu(anchor){
   setTimeout(()=>document.addEventListener('click',function h(e){ if(!pan.contains(e.target)&&!anchor.contains(e.target)){ pan.remove(); _pcChatDraw=null; document.removeEventListener('click',h); } }),50);
 }
 
+let _chatWatchBootAt = 0;
 function watchChatItem(it){
+  if(!_chatWatchBootAt) _chatWatchBootAt = Date.now();
   const key=it.type==='dm'?'u:'+it.id:'g:'+it.id, rk=it.type==='dm'?roomOf(it.id):'g_'+it.id;
   const watchKey=it.type==='dm'?it.id:'g:'+it.id;
   if(watched[watchKey]) return;
   watched[watchKey]={hasNew:false,lastMsgId:null};
   let firstLoad=true;
+  const discoveredAfterBoot = (Date.now() - _chatWatchBootAt) > 6000;
   const roomRef=it.type==='group'?root.child(`groups/${it.id}/messages`):root.child('chats/'+roomOf(it.id));
   roomRef.limitToLast(5).on('value',s=>{
     const entries=Object.entries(s.val()||{});
@@ -2588,7 +2585,8 @@ function watchChatItem(it){
     if(lastPair){
       lastRoomMsgs[rk]=lastPair[1];
       const [lastId,lastMsg]=lastPair;
-      const isBrandNew=!firstLoad && watched[watchKey].lastMsgId!==lastId;
+      const isFreshDiscovery = firstLoad && discoveredAfterBoot && lastMsg.at && (Date.now() - lastMsg.at < 20000);
+      const isBrandNew=(!firstLoad || isFreshDiscovery) && watched[watchKey].lastMsgId!==lastId;
       watched[watchKey].lastMsgId=lastId;
       if(isBrandNew && lastMsg.uid!==me.uid && !isBlocked(lastMsg.uid) && !(it.type==='dm'&&isBlocked(it.id)) && lastMsg.sysType!=='callSignal' && !metaOf(key).muted){
         const openBox=boxes[key]&&!boxes[key].body.classList.contains('hidden');
@@ -2630,8 +2628,9 @@ function renderFriends(){
   const items=[];
   Object.keys(users).forEach(uid=>{
     if(uid===me.uid) return;
+    const rk=roomOf(uid), hasInteract=!!(friendsMap[me.uid]?.[uid]||chatReads[rk]||lastRoomMsgs[rk]||watched[uid]);
     const it={type:'dm',id:uid,name:users[uid].name||'Người dùng'};
-    watchChatItem(it);
+    if(hasInteract) watchChatItem(it);
     if(!shouldShowInChatList(uid)) return;
     items.push(it);
   });
@@ -2680,54 +2679,7 @@ function renderFriends(){
     if(isNew) mBtn.append(el('span','absolute top-0 right-1.5 w-2.5 h-2.5 rounded-full bg-blue-500'));
     mBtn.append(el('span',`text-[10.5px] truncate w-full text-center ${isNew?'text-blue-400 font-bold':'text-gray-300'}`,it.name));
     mobEl?.append(mBtn);
-
-    const watchKey=it.type==='dm'?it.id:'g:'+it.id;
-    if(!watched[watchKey]){
-      watched[watchKey]={hasNew:false,lastMsgId:null};
-      let firstLoad=true;
-      const roomRef=it.type==='group'?root.child(`groups/${it.id}/messages`):root.child('chats/'+roomOf(it.id));
-      roomRef.limitToLast(5).on('value',s=>{
-        const entries=Object.entries(s.val()||{});
-        const normal=entries.filter(([,m])=>m&&m.sysType!=='webrtc'&&m.sysType!=='chatMeta');
-        const lastPair=normal[normal.length-1];
-        const veryLast=entries.length?entries[entries.length-1][1]:null;
-
-        if(lastPair){
-          lastRoomMsgs[rk]=lastPair[1];
-          const [lastId,lastMsg]=lastPair;
-          const isBrandNew=!firstLoad && watched[watchKey].lastMsgId!==lastId;
-          watched[watchKey].lastMsgId=lastId;
-          if(isBrandNew && lastMsg.uid!==me.uid && lastMsg.sysType!=='callSignal' && !metaOf(key).muted){
-            const openBox=boxes[key]&&!boxes[key].body.classList.contains('hidden');
-            const openFull=viewMode==='messages'&&msgPageKey===key;
-            if(!openBox&&!openFull){
-              if(typeof playRingtoneFor==='function') playRingtoneFor(it.type==='dm'?it.id:lastMsg.uid);
-              const senderName=it.type==='group'?`${users[lastMsg.uid]?.name||'Thành viên'} (${it.name})`:(users[it.id]?.name||'Tin nhắn mới');
-              fireBrowserNotif(senderName,lastMsg.text||(lastMsg.video?'Đã gửi 1 video':(lastMsg.file?'Đã gửi 1 file':'Đã gửi 1 ảnh')));
-            }
-          }
-        }
-        const lastSig=[...entries].reverse().map(([,m])=>m).find(m=>m&&m.sysType==='callSignal');
-        if(!firstLoad && lastSig){
-          if(lastSig.uid!==me.uid && lastSig.status==='ringing' && lastSig.at && Date.now()-lastSig.at<45000){
-            showIncomingCallModal({callId:lastSig.callId,callerUid:lastSig.uid,withVideo:lastSig.kind==='video',offer:lastSig.offer,ref:roomRef});
-          }else if(incomingCall && incomingCall.callId===lastSig.callId && (lastSig.status==='accepted'||lastSig.status==='ended'||lastSig.status==='rejected')){
-            clearTimeout(incTimeoutTimer);
-            incomingCall=null;
-            $('incomingCallModal').classList.add('hidden');
-            stopCallRingLoop();
-            if(lastSig.uid===me.uid && lastSig.status==='accepted') showToast('Đã bắt máy trên thiết bị khác','blue');
-            else if(lastSig.uid===me.uid && lastSig.status==='rejected') showToast('Đã từ chối trên thiết bị khác','amber');
-            else showToast('Cuộc gọi nhỡ','amber');
-          }
-        }
-        firstLoad=false;
-        updateChatBadges();
-        renderFriends();
-        if(viewMode==='messages'&&!msgPageKey) renderMessagesPage();
-        refreshPcChatMenu();
-      });
-    }
+    watchChatItem(it);
   });
   updateChatBadges();
 }

@@ -1,12 +1,14 @@
 /* RADAR (#186) */
 let radarScanning=false, radarRangeKm=10, radarMaxBlips=+(localStorage.getItem('radarMaxBlips')||6), radarGender=localStorage.getItem('radarGender')||'all', radarPage=0, radarListLimit=12, radarSearchKw='', radarOnlyOnline=false;
 function openRadarPage(){
+  cancelAnimationFrame(_radarRaf);
   hideAllViews(); viewMode='radar'; radarScanning=false;
   $('radarLayout').classList.remove('hidden');
   $('navRadar').classList.add('text-blue-400');
   document.querySelectorAll('.u041-tab').forEach(b=>b.classList.toggle('is-cur',b.dataset.mb==='radar'));
   moveRail(1); updateRadarRangeUI(); renderRadarBlips(false);
-  autoGpsAndScan();
+  if(users[me?.uid]?.geo){ runRadarScan(true); autoGpsAndScan(false,true); }
+  else autoGpsAndScan(false,false);
 }
 function fmtDist(km){
   if(km==null)return'Chưa bật GPS';
@@ -44,17 +46,46 @@ function setRadarGender(g){
   $('radarPairDist')?.classList.add('hidden');
   runRadarScan(true);
 }
-function autoGpsAndScan(forceFresh=false){
-  if(!navigator.geolocation){ $('radarStatus').textContent='Thiết bị không hỗ trợ GPS — đang quét theo danh sách...'; runRadarScan(); return; }
-  $('radarStatus').textContent='Đang lấy vị trí GPS chính xác...';
-  navigator.geolocation.getCurrentPosition(pos=>{
+function autoGpsAndScan(forceFresh=false, silentBg=false){
+  if(!navigator.geolocation){
+    $('radarStatus').textContent='Thiết bị không hỗ trợ GPS — đang quét theo danh sách...';
+    if(!silentBg) runRadarScan();
+    return;
+  }
+  if(!silentBg) $('radarStatus').textContent='Đang lấy vị trí GPS...';
+
+  const onPos=pos=>{
     const acc=Math.round(pos.coords.accuracy||0);
+    const prev=users[me?.uid]?.geo;
     const geo={lat:pos.coords.latitude,lon:pos.coords.longitude,acc,at:Date.now()};
     if(!users[me.uid]) users[me.uid]={}; users[me.uid].geo=geo;
     root.child(`users/${me.uid}/geo`).set({lat:geo.lat,lon:geo.lon,acc,at:TS}).catch(()=>{});
     if(forceFresh) showToast(`📍 Đã cập nhật GPS mới (sai số ±${acc} m)`,'emerald');
-    if(viewMode==='radar') runRadarScan();
-  },()=>{ showToast('Chưa cấp quyền GPS — đang quét theo danh sách','amber'); if(viewMode==='radar') runRadarScan(); },{enableHighAccuracy:true,timeout:12000,maximumAge:forceFresh?0:5000});
+    if(viewMode==='radar'){
+      const moved=!prev||haversineKm(prev.lat,prev.lon,geo.lat,geo.lon)>0.03;
+      if(!silentBg) runRadarScan();
+      else if(moved&&!radarScanning) fetchRadarRoadDistances().finally(()=>{ if(viewMode==='radar'&&!radarScanning)renderRadarBlips(true); });
+    }
+  };
+
+  const onFail=err=>{
+    if(err&&err.code===1){
+      showToast('Chưa cấp quyền Vị trí cho App PWA — hãy bật trong Cài đặt thiết bị','amber');
+      if($('radarStatus')) $('radarStatus').textContent='Chưa bật quyền Vị trí trên App. Bấm "Cập nhật GPS" sau khi bật.';
+    }else{
+      showToast('Không bắt được GPS vệ tinh — đang quét theo dữ liệu gần nhất','amber');
+    }
+    if(viewMode==='radar'&&!silentBg) runRadarScan();
+  };
+
+  navigator.geolocation.getCurrentPosition(onPos,err=>{
+    if(err&&err.code!==1){
+      // Fallback sang định vị Wi-Fi / 4G (nhanh & ổn định trên PWA trong nhà)
+      navigator.geolocation.getCurrentPosition(onPos,onFail,{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
+    }else{
+      onFail(err);
+    }
+  },{enableHighAccuracy:true,timeout:7000,maximumAge:forceFresh?0:30000});
 }
 function haversineKm(lat1,lon1,lat2,lon2){
   const R=6371, dLat=(lat2-lat1)*Math.PI/180, dLon=(lon2-lon1)*Math.PI/180;
@@ -81,8 +112,11 @@ async function fetchRadarRoadDistances(){
   const batch=need.slice(0,40);
   if(!batch.length)return;
   const coords=[`${myGeo.lon},${myGeo.lat}`,...batch.map(x=>`${x.ug.lon},${x.ug.lat}`)].join(';');
+  const ac=typeof AbortController!=='undefined'?new AbortController():null;
+  const abortT=ac?setTimeout(()=>ac.abort(),3500):0;
   try{
-    const r=await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`);
+    const r=await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`,ac?{signal:ac.signal}:{});
+    clearTimeout(abortT);
     const j=await r.json();
     const dists=j.distances?.[0]||[], durs=j.durations?.[0]||[];
     batch.forEach((x,i)=>{
@@ -92,7 +126,7 @@ async function fetchRadarRoadDistances(){
         _roadDistCache[x.k]={km:rKm,min:Math.max(1,osrmM,Math.round((rKm/avgSpd)*60))};
       }
     });
-  }catch(_){}
+  }catch(_){ clearTimeout(abortT); }
 }
 function renderRadarBlips(revealAll){
   const circle=$('radarCircle'), lines=$('radarLines'), res=$('radarResults');
@@ -733,6 +767,8 @@ auth.onAuthStateChanged(user=>{
   renderFeedSkeleton();
   _usersLoaded=false;
   let _prevUsersSig='';
+  if(typeof loadOfflineQueue==='function') loadOfflineQueue();
+  if(typeof loadTurnServers==='function') loadTurnServers();
   root.child('users').on('value',s=>{
     _usersLoaded=true;
     users=s.val()||{};
@@ -743,6 +779,7 @@ auth.onAuthStateChanged(user=>{
     if(typeof applySyncedPrefs==='function') applySyncedPrefs(users[me.uid]);
     renderMyChrome();
     refreshOpenBoxPresence();
+    if(typeof checkRealtimeNotifs==='function') checkRealtimeNotifs('dating');
     if(users[me.uid]?.bannedByAdmin&&!(typeof isAdmin==='function'&&isAdmin())){
       if(typeof showBannedScreen==='function') showBannedScreen(users[me.uid]?.banReason);
       return;
@@ -793,7 +830,7 @@ auth.onAuthStateChanged(user=>{
   const presRef=root.child(`users/${me.uid}/presence`);
   fb.database().ref('.info/connected').on('value',s=>{
     const conn=!!s.val(); handleNetChange(conn);
-    if(conn){ presRef.onDisconnect().set({online:false,lastSeen:TS}); presRef.set({online:true,lastSeen:TS}); }
+    if(conn){ presRef.onDisconnect().set({online:false,lastSeen:TS}); presRef.set({online:true,lastSeen:TS}); if(typeof flushOfflineQueue==='function')flushOfflineQueue(); }
   });
   setInterval(()=>{ if(me&&isNetOnline) presRef.update({online:true,lastSeen:TS}).catch(()=>{}); refreshOpenBoxPresence(); },45000);
   window.addEventListener('online',()=>handleNetChange(true));
@@ -1843,7 +1880,6 @@ function renderSettingsBody(){
 /* REPORT / FEEDBACK -> phicao2kk@gmail.com */
 const ADMIN_EMAIL='phicao2kk@gmail.com';
 const FORMSUBMIT_TARGET='d27810930be6174610bf3397ee68cf9a';
-const WEB3FORMS_KEY='1d77d218-420b-4da4-9d70-4f89234536e3';
 
 let repDiag=true, repFiles=[], repCapTimer=0;
 function showRepStep(n){
@@ -1958,20 +1994,19 @@ if($('repStep3')) $('repStep3').onsubmit=async e=>{
   if(me) root.child(`users/${me.uid}/feedbackReports`).push({name:senderName,email:senderMail,detail,diag:diagInfo,img:repImg||null,at:TS}).catch(()=>{});
 
   try{
-    if(WEB3FORMS_KEY){
-      const r=await fetch('https://api.web3forms.com/submit',{
+    if(location.protocol!=='file:'){
+      const r=await fetch('/api/report',{
         method:'POST',
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         body:JSON.stringify({
-          access_key:WEB3FORMS_KEY,
           subject:`[S-Chat Social] Phản hồi từ ${senderName}`,
           from_name:senderName,
           email:senderMail,
           message:`${detail}\n\n---\nNgười gửi: ${senderName} (${senderMail})\nUID: ${me?.uid||''}\n${diagInfo}\nẢnh đính kèm: ${repFiles[0]?.file?'Đã gửi kèm ở email FormSubmit':'Không có'}`
         })
       });
-      const j=await r.json();
-      if(r.ok&&j.success){
+      const j=await r.json().catch(()=>({}));
+      if(r.ok&&j.ok){
         if(repFiles[0]?.file){
           sendFeedbackIframeForm({_subject:`[S-Chat Ảnh] Từ ${senderName}`,_captcha:'false',name:senderName,email:senderMail,message:detail},repFiles[0].file);
         }

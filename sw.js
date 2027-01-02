@@ -1,4 +1,4 @@
-const CACHE_NAME = 'schat-v1.7';
+const CACHE_NAME = 'schat-v1.9';
 const SHELL_URLS = [
   '/',
   '/index.html',
@@ -26,7 +26,7 @@ const CACHEABLE_HOSTS = [
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then(c => c.addAll(SHELL_URLS).catch(() => {}))
+    caches.open(CACHE_NAME).then(c => Promise.allSettled(SHELL_URLS.map(u => c.add(u))))
   );
   self.skipWaiting();
 });
@@ -54,7 +54,7 @@ self.addEventListener('fetch', e => {
         if (netRes && netRes.status === 200) cache.put(e.request, netRes.clone()).catch(() => {});
         return netRes;
       } catch (_) {
-        const cached = await cache.match(e.request);
+        const cached = (await cache.match(e.request)) || (await cache.match(e.request, { ignoreSearch: true }));
         if (cached) return cached;
         if (e.request.mode === 'navigate') return (await cache.match('/index.html')) || new Response('', { status: 503 });
         return new Response('', { status: 503 });
@@ -81,4 +81,8 @@ self.addEventListener('notificationclick', e => {
       return clients.openWindow('/');
     })
   );
+});
+
+self.addEventListener('message', e => {
+  if (e.data === 'SKIP_WAITING') self.skipWaiting();
 });

@@ -3,7 +3,27 @@ window._pwaPrompt = null;
 const isStandalonePwa = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.register('/sw.js').then(reg => {
+    const promptUpdate = sw => {
+      if (!sw || $('swUpdateToast')) return;
+      const bar = el('div', 'fixed top-16 left-1/2 -translate-x-1/2 z-[9995] px-4 py-2 rounded-full bg-blue-600 text-white text-xs font-bold shadow-2xl flex items-center gap-2.5 cursor-pointer border border-white/20');
+      bar.id = 'swUpdateToast';
+      bar.innerHTML = '<span>✨ S-Chat có bản cập nhật mới</span><span class="px-2 py-0.5 rounded-full bg-white text-blue-700 font-extrabold">Tải lại</span>';
+      bar.onclick = () => { sw.postMessage('SKIP_WAITING'); };
+      document.body.append(bar);
+    };
+    if (reg.waiting) promptUpdate(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      nw?.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) promptUpdate(nw);
+      });
+    });
+  }).catch(() => {});
+  let _swReloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!_swReloaded) { _swReloaded = true; location.reload(); }
+  });
 }
 
 window.addEventListener('beforeinstallprompt', e => {
@@ -2198,12 +2218,11 @@ function openChatReportFlow(info, key) {
             at: TS
           };
           await root.child('reports').push(payload);
-          if (typeof WEB3FORMS_KEY !== 'undefined' && WEB3FORMS_KEY) {
-            fetch('https://api.web3forms.com/submit', {
+          if (location.protocol !== 'file:') {
+            fetch('/api/report', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
               body: JSON.stringify({
-                access_key: WEB3FORMS_KEY,
                 subject: `[S-Chat Báo cáo vi phạm] ${cur.cat.title}`,
                 from_name: payload.reporterName,
                 email: me.email || 'no-reply@schat.app',

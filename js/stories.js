@@ -1365,9 +1365,10 @@ function viewStory(id, s, list = null, idx = 0, hlMeta = null) {
   // Mobile Hold-to-Pause & Swipe-up-for-Stats
   const cardWrap = body.parentElement;
   cardWrap.oncontextmenu = e => e.preventDefault();
-  let holdTimer = 0, isHolding = false, sy = 0;
+  let holdTimer = 0, isHolding = false, sx = 0, sy = 0;
   cardWrap.ontouchstart = e => {
     if (e.target.closest('button,input,form')) return;
+    sx = e.touches[0].clientX;
     sy = e.touches[0].clientY;
     isHolding = false;
     clearTimeout(holdTimer);
@@ -1380,12 +1381,18 @@ function viewStory(id, s, list = null, idx = 0, hlMeta = null) {
   };
   cardWrap.ontouchend = e => {
     clearTimeout(holdTimer);
-    const dy = sy - (e.changedTouches[0]?.clientY || sy);
+    const dx = (e.changedTouches[0]?.clientX ?? sx) - sx;
+    const dy = sy - (e.changedTouches[0]?.clientY ?? sy);
     if (isHolding) {
       isHolding = false;
       svPaused = false;
       if (svAudio && !svMuted) svAudio.play().catch(() => {});
       _svHoldBlockTapUntil = Date.now() + 260;
+      return;
+    }
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
+      _svHoldBlockTapUntil = Date.now() + 260;
+      if (dx < 0) svGoNext(); else svGoPrev();
       return;
     }
     if (isOwn && dy > 55) {

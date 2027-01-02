@@ -1969,7 +1969,7 @@ function syncLcRoomAudioMesh(rid) {
     if (existing && existing._amSeated === amSeated && existing.connectionState !== 'closed' && existing.connectionState !== 'failed') return existing;
     if (existing) { try { existing.close(); } catch (_) {} delete lcVoicePeers[pUid]; }
 
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
+    const pc = new RTCPeerConnection({ iceServers: typeof getRtcIceServers === 'function' ? getRtcIceServers() : [{ urls: 'stun:stun.l.google.com:19302' }] });
     pc._amSeated = amSeated;
     pc._iceQ = [];
     lcVoicePeers[pUid] = pc;
@@ -1988,17 +1988,28 @@ function syncLcRoomAudioMesh(rid) {
       au.srcObject = e.streams[0];
       au.play().catch(() => {});
     };
-    pc.onicecandidate = e => { if (e.candidate) sigRef.push({ from: me.uid, to: pUid, ice: e.candidate.toJSON(), at: Date.now() }); };
+    pc.onicecandidate = e => {
+      if (!e.candidate) return;
+      const rSig = sigRef.push({ from: me.uid, to: pUid, ice: e.candidate.toJSON(), at: Date.now() });
+      rSig.onDisconnect().remove().catch(() => {});
+    };
     return pc;
   };
 
   if (!lcVoiceSignalsUnsub) {
     const seen = new Set(), joinTs = Date.now() - 8000;
     const fn = sigRef.on('value', async s => {
+      const nowMs = Date.now();
       for (const [sid, item] of Object.entries(s.val() || {})) {
-        if (!item || item.to !== me.uid || seen.has(sid)) continue;
-        if (item.at && item.at < joinTs) { seen.add(sid); continue; }
+        if (!item) continue;
+        if (item.at && nowMs - item.at > 45000 && (item.from === me.uid || r.hostUid === me.uid)) {
+          sigRef.child(sid).remove().catch(() => {});
+          continue;
+        }
+        if (item.to !== me.uid || seen.has(sid)) continue;
+        if (item.at && item.at < joinTs) { seen.add(sid); sigRef.child(sid).remove().catch(() => {}); continue; }
         seen.add(sid);
+        setTimeout(() => sigRef.child(sid).remove().catch(() => {}), 4000);
         let pc = lcVoicePeers[item.from];
         if (!pc && item.offer) pc = ensurePeer(item.from);
         if (!pc) continue;
@@ -2008,7 +2019,8 @@ function syncLcRoomAudioMesh(rid) {
             await pc.setRemoteDescription(new RTCSessionDescription(item.offer));
             while (pc._iceQ?.length) pc.addIceCandidate(new RTCIceCandidate(pc._iceQ.shift())).catch(() => {});
             const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
-            sigRef.push({ from: me.uid, to: item.from, answer: { type: ans.type, sdp: ans.sdp }, at: Date.now() });
+            const rAns = sigRef.push({ from: me.uid, to: item.from, answer: { type: ans.type, sdp: ans.sdp }, at: Date.now() });
+            rAns.onDisconnect().remove().catch(() => {});
           } else if (item.answer && pc.signalingState === 'have-local-offer') {
             await pc.setRemoteDescription(new RTCSessionDescription(item.answer));
             while (pc._iceQ?.length) pc.addIceCandidate(new RTCIceCandidate(pc._iceQ.shift())).catch(() => {});
@@ -2030,7 +2042,8 @@ function syncLcRoomAudioMesh(rid) {
       try {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        sigRef.push({ from: me.uid, to: pUid, offer: { type: offer.type, sdp: offer.sdp }, at: Date.now() });
+        const rOff = sigRef.push({ from: me.uid, to: pUid, offer: { type: offer.type, sdp: offer.sdp }, at: Date.now() });
+        rOff.onDisconnect().remove().catch(() => {});
       } catch (_) {}
     }
   });
@@ -2557,7 +2570,7 @@ function renderLcMatchRoom(wrap, mid) {
 async function startLcMatchVoice(mid, peerUid, isCaller) {
   try {
     lcLocalVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    const pc = new RTCPeerConnection({ iceServers: typeof getRtcIceServers === 'function' ? getRtcIceServers() : [{ urls: 'stun:stun.l.google.com:19302' }] });
     lcVoicePeers[mid] = pc;
     lcLocalVoiceStream.getTracks().forEach(t => pc.addTrack(t, lcLocalVoiceStream));
     pc.ontrack = e => {
