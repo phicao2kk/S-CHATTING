@@ -401,6 +401,7 @@ html.is-compact .glass-card{border-radius:.9rem}
 .chat-themed-box .chat-ts{color:var(--ct-time-ink,var(--ux-ink-3))}
 .chat-themed-box .msg-me{background:var(--ct-me,#1877F2)!important;color:var(--ct-me-txt,#fff)!important}
 .chat-themed-box .msg-peer{background:var(--ct-peer,#242526)!important;color:var(--ct-peer-txt,#e4e6eb)!important}
+.u186-dv:hover{z-index:20}
 .u186-dv.compact span.lbl{opacity:0;pointer-events:none;transition:opacity .18s}
 .u186-dv.compact:hover span.lbl,.u186-dv.compact.on span.lbl{opacity:1;pointer-events:auto}
 #callVideoPreview{transform:scaleX(-1)}

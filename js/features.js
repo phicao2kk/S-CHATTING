@@ -46,46 +46,63 @@ function setRadarGender(g){
   $('radarPairDist')?.classList.add('hidden');
   runRadarScan(true);
 }
+let _geoWatchId=null, _geoBestTimer=0;
 function autoGpsAndScan(forceFresh=false, silentBg=false){
   if(!navigator.geolocation){
     $('radarStatus').textContent='Thiết bị không hỗ trợ GPS — đang quét theo danh sách...';
     if(!silentBg) runRadarScan();
     return;
   }
-  if(!silentBg) $('radarStatus').textContent='Đang lấy vị trí GPS...';
+  if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
+  clearTimeout(_geoBestTimer);
+  if(!silentBg) $('radarStatus').textContent='Đang dò vị trí chính xác nhất...';
 
-  const onPos=pos=>{
+  let bestPos=null, committed=false;
+  const commitPos=pos=>{
+    if(committed||!pos)return;
+    committed=true;
+    if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
+    clearTimeout(_geoBestTimer);
     const acc=Math.round(pos.coords.accuracy||0);
     const prev=users[me?.uid]?.geo;
     const geo={lat:pos.coords.latitude,lon:pos.coords.longitude,acc,at:Date.now()};
     if(!users[me.uid]) users[me.uid]={}; users[me.uid].geo=geo;
     root.child(`users/${me.uid}/geo`).set({lat:geo.lat,lon:geo.lon,acc,at:TS}).catch(()=>{});
-    if(forceFresh) showToast(`📍 Đã cập nhật GPS mới (sai số ±${acc} m)`,'emerald');
+    if(forceFresh) showToast(acc>120?`📍 Đã cập nhật vị trí (Wi-Fi/PC ±${acc} m)`:`📍 Đã khóa GPS chính xác (±${acc} m)`,acc>120?'amber':'emerald');
     if(viewMode==='radar'){
-      const moved=!prev||haversineKm(prev.lat,prev.lon,geo.lat,geo.lon)>0.03;
+      const moved=!prev||haversineKm(prev.lat,prev.lon,geo.lat,geo.lon)>0.01||(prev.acc&&Math.abs(prev.acc-acc)>=15);
       if(!silentBg) runRadarScan();
       else if(moved&&!radarScanning) fetchRadarRoadDistances().finally(()=>{ if(viewMode==='radar'&&!radarScanning)renderRadarBlips(true); });
     }
   };
 
   const onFail=err=>{
+    if(committed)return;
+    if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
+    clearTimeout(_geoBestTimer);
+    if(bestPos){ commitPos(bestPos); return; }
     if(err&&err.code===1){
       showToast('Chưa cấp quyền Vị trí cho App PWA — hãy bật trong Cài đặt thiết bị','amber');
       if($('radarStatus')) $('radarStatus').textContent='Chưa bật quyền Vị trí trên App. Bấm "Cập nhật GPS" sau khi bật.';
+      if(viewMode==='radar'&&!silentBg) runRadarScan();
     }else{
-      showToast('Không bắt được GPS vệ tinh — đang quét theo dữ liệu gần nhất','amber');
+      navigator.geolocation.getCurrentPosition(commitPos,()=>{
+        showToast('Không bắt được GPS vệ tinh — đang quét theo dữ liệu gần nhất','amber');
+        if(viewMode==='radar'&&!silentBg) runRadarScan();
+      },{enableHighAccuracy:false,timeout:6000,maximumAge:60000});
     }
-    if(viewMode==='radar'&&!silentBg) runRadarScan();
   };
 
-  navigator.geolocation.getCurrentPosition(onPos,err=>{
-    if(err&&err.code!==1){
-      // Fallback sang định vị Wi-Fi / 4G (nhanh & ổn định trên PWA trong nhà)
-      navigator.geolocation.getCurrentPosition(onPos,onFail,{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
-    }else{
-      onFail(err);
-    }
-  },{enableHighAccuracy:true,timeout:7000,maximumAge:forceFresh?0:30000});
+  _geoBestTimer=setTimeout(()=>{
+    if(bestPos) commitPos(bestPos);
+    else onFail({code:3});
+  }, forceFresh?2600:2200);
+
+  _geoWatchId=navigator.geolocation.watchPosition(pos=>{
+    const acc=pos.coords.accuracy||9999;
+    if(!bestPos||acc<(bestPos.coords.accuracy||9999)) bestPos=pos;
+    if(acc<=18) commitPos(bestPos);
+  },onFail,{enableHighAccuracy:true,timeout:8000,maximumAge:0});
 }
 function haversineKm(lat1,lon1,lat2,lon2){
   const R=6371, dLat=(lat2-lat1)*Math.PI/180, dLon=(lon2-lon1)*Math.PI/180;
@@ -150,45 +167,110 @@ function renderRadarBlips(revealAll){
   if(radarPage>=totalPages) radarPage=0;
   const onCircle=circlePool.slice(radarPage*maxB,(radarPage+1)*maxB);
   const maxShowKm=radarRangeKm>0?radarRangeKm:Math.max(10,...inRange.map(o=>o.km||0));
+  const W=circle.clientWidth||290, C=W/2, minCR=C*0.29, maxCR=C*0.79;
+  const minD=onCircle.length<=8?44:(onCircle.length<=14?38:33);
 
-  onCircle.forEach(({uid,u,km,airKm,roadMin,isRoad},idx)=>{
-    const angle=(idx*137.508+28)*Math.PI/180;
-    const ratio=km!=null?Math.max(0,Math.min(1,km/maxShowKm)):0.5;
-    const distR=km!=null?Math.min(108,34+ratio*74):(60+((idx*23)%42));
-    const x=145+Math.sin(angle)*distR, y=145-Math.cos(angle)*distR;
-    const distText=fmtDist(km), shortNm=(u.name||'User').trim().split(/\s+/).slice(-2).join(' ');
+  const pts=onCircle.map((item,idx)=>{
+    const angle=(idx*137.508+26)*Math.PI/180;
+    const ratio=item.km!=null?Math.sqrt(Math.max(0,Math.min(1,item.km/Math.max(0.05,maxShowKm)))):0.55;
+    const distR=item.km!=null?(minCR+ratio*(maxCR-minCR)):(minCR+(0.35+((idx*0.23)%0.55))*(maxCR-minCR));
+    return {...item,idx,x:C+Math.sin(angle)*distR,y:C-Math.cos(angle)*distR};
+  });
+
+  // Đẩy các điểm ra xa nhau để không bao giờ đè avatar hoặc đè tâm "Bạn"
+  for(let it=0;it<32;it++){
+    for(let i=0;i<pts.length;i++){
+      for(let j=i+1;j<pts.length;j++){
+        let dx=pts[j].x-pts[i].x, dy=pts[j].y-pts[i].y, d=Math.hypot(dx,dy);
+        if(d<0.5){ const a=(i+j+1)*1.2; dx=Math.cos(a); dy=Math.sin(a); d=1; }
+        if(d<minD){
+          const push=(minD-d)*0.52, ux=dx/d, uy=dy/d;
+          pts[i].x-=ux*push; pts[i].y-=uy*push;
+          pts[j].x+=ux*push; pts[j].y+=uy*push;
+        }
+      }
+      let cdx=pts[i].x-C, cdy=pts[i].y-C, cd=Math.hypot(cdx,cdy);
+      if(cd<0.5){ cdx=Math.sin(pts[i].idx+1); cdy=-Math.cos(pts[i].idx+1); cd=1; }
+      if(cd<minCR){ pts[i].x=C+(cdx/cd)*minCR; pts[i].y=C+(cdy/cd)*minCR; }
+      else if(cd>maxCR){ pts[i].x=C+(cdx/cd)*maxCR; pts[i].y=C+(cdy/cd)*maxCR; }
+    }
+  }
+
+  const rectOverlap=(a,b,pad=3)=>{
+    const ow=Math.max(0,Math.min(a.x+a.w+pad,b.x+b.w)-Math.max(a.x-pad,b.x));
+    const oh=Math.max(0,Math.min(a.y+a.h+pad,b.y+b.h)-Math.max(a.y-pad,b.y));
+    return ow*oh;
+  };
+  const centerRect={x:C-23,y:C-23,w:46,h:46};
+  const blipRects=pts.map(p=>({x:p.x-16,y:p.y-16,w:32,h:32}));
+  const ringLblRects=[{x:C-26,y:4,w:52,h:18},{x:C-26,y:W*0.2,w:52,h:16}];
+  const placedLabels=[];
+
+  pts.forEach(({uid,u,km,airKm,roadMin,isRoad,idx,x,y})=>{
+    const myAcc=myGeo?.acc||0, uAcc=u.geo?.acc||0, maxAcc=Math.max(myAcc,uAcc);
+    const inAccCircle=km!=null&&!isRoad&&maxAcc>=80&&km*1000<=(myAcc+uAcc+50);
+    const distText=km==null?'Chưa bật GPS':(km*1000<25?'< 25 m':(inAccCircle?'~'+fmtDist(km):fmtDist(km)));
+    const shortNm=(u.name||'User').trim().split(/\s+/).slice(-2).join(' ');
     const gCls=u.gender==='Nam'?'is-male':(u.gender==='Nữ'?'is-female':'');
     const lineCol=u.gender==='Nam'?'#38bdf8':(u.gender==='Nữ'?'#f472b6':'#51CF66');
 
-    const blip=el('button',`u186-dv ${gCls} ${onCircle.length>6?'compact':''} ${revealAll?'seen':''}`);
+    const lw=Math.max(62,Math.min(126,(shortNm.length+distText.length+3)*5.7+16)), lh=20;
+    const isTop=y<C, isLeft=x<C;
+    const cands=[
+      {lx:x-lw/2,       ly:isTop?y-17-lh-3:y+17+3, pref:0},
+      {lx:isLeft?x+14-lw:x-14, ly:isTop?y-17-lh-3:y+17+3, pref:10},
+      {lx:isLeft?x-18-lw:x+18, ly:y-lh/2,          pref:18},
+      {lx:x-lw/2,       ly:isTop?y+17+3:y-17-lh-3, pref:35},
+      {lx:isLeft?x-14:x+14-lw, ly:isTop?y-17-lh-3:y+17+3, pref:45},
+      {lx:isLeft?x+14-lw:x-14, ly:isTop?y+17+3:y-17-lh-3, pref:55},
+      {lx:isLeft?x-14:x+14-lw, ly:isTop?y+17+3:y-17-lh-3, pref:65},
+      {lx:isLeft?x+18:x-18-lw, ly:y-lh/2,          pref:75}
+    ];
+    let best=cands[0], bestScore=Infinity;
+    cands.forEach(c=>{
+      let sc=c.pref;
+      if(c.lx<4) sc+=(4-c.lx)*150;
+      if(c.lx+lw>W-4) sc+=(c.lx+lw-(W-4))*150;
+      if(c.ly<6) sc+=(6-c.ly)*180;
+      if(c.ly+lh>W-6) sc+=(c.ly+lh-(W-6))*180;
+      const r={x:c.lx,y:c.ly,w:lw,h:lh};
+      placedLabels.forEach(pl=>{ sc+=rectOverlap(r,pl,4)*28; });
+      blipRects.forEach((br,bi)=>{ if(bi!==idx) sc+=rectOverlap(r,br,2)*20; });
+      sc+=rectOverlap(r,centerRect,3)*24;
+      ringLblRects.forEach(rl=>{ sc+=rectOverlap(r,rl,2)*5; });
+      if(sc<bestScore){ bestScore=sc; best=c; }
+    });
+    const tooCrowded=bestScore>=2400;
+    if(!tooCrowded) placedLabels.push({x:best.lx,y:best.ly,w:lw,h:lh});
+
+    const blip=el('button',`u186-dv ${gCls} ${tooCrowded?'compact':''} ${revealAll?'seen':''}`);
     blip.type='button';
-    blip.style.left=(x/290*100).toFixed(2)+'%'; blip.style.top=(y/290*100).toFixed(2)+'%';
+    blip.style.left=(x/W*100).toFixed(2)+'%'; blip.style.top=(y/W*100).toFixed(2)+'%';
     const lbl=el('span','lbl');
     lbl.append(el('span','nm',shortNm),el('span','dst',`· ${distText}`));
-    // Đặt nhãn hướng vào phía trong vòng tròn để không bao giờ bị mép Rada cắt mất chữ
-    if(y>180) lbl.style.top='-22px';
-    else if(y<105) lbl.style.top='32px';
-    else if(y<145) lbl.style.top='-21px';
-    if(x<95){ lbl.style.left='-4px'; lbl.style.transform='none'; }
-    else if(x>195){ lbl.style.left='auto'; lbl.style.right='-4px'; lbl.style.transform='none'; }
+    lbl.style.left=(best.lx-x).toFixed(1)+'px';
+    lbl.style.top=(best.ly-y).toFixed(1)+'px';
+    lbl.style.right='auto';
+    lbl.style.transform='none';
 
     blip.append(makeAvatar(uid,'w-6 h-6 text-[10px]'), lbl);
     blip.onclick=async()=>{
       circle.querySelectorAll('.u186-dv').forEach(b=>b.classList.remove('on'));
-      blip.classList.add('on'); drawRadarLine(x,y,lineCol);
+      blip.classList.add('on'); drawRadarLine(x/W*290,y/W*290,lineCol);
       const pd=$('radarPairDist');
       if(pd){
         const fmtDur=m=>m>=60?`${Math.floor(m/60)}g ${m%60?String(m%60).padStart(2,'0')+'p':''}`.trim():`${m}p`;
         const gIcon=u.gender==='Nam'?'<i class="fas fa-mars text-sky-400"></i>':(u.gender==='Nữ'?'<i class="fas fa-venus text-pink-400"></i>':'');
         const gpsTime=u.geo?.at?` · ${fmtTime(u.geo.at)}`:'';
-        const distInfo=km!=null?(isRoad?`🚗 ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}${gpsTime}`:`📍 ${distText}${gpsTime}`):'Chưa bật GPS';
+        const accNote=inAccCircle?` (sai số ±${maxAcc} m)`:'';
+        const distInfo=km!=null?(isRoad?`🚗 ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}${gpsTime}`:`📍 ${distText}${accNote}${gpsTime}`):'Chưa bật GPS';
         pd.className='flex items-center justify-between gap-2 text-left bg-[#242526] border border-white/15 rounded-2xl px-3 py-2.5';
         pd.replaceChildren();
         const l=el('div','flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
         const txt=el('div','min-w-0');
         const nmRow=el('div','font-bold text-xs sm:text-sm flex items-center gap-1.5 truncate');
         nmRow.innerHTML=`<span class="truncate">${u.name||'Người dùng'}</span>${gIcon}`;
-        const subEl=el('div','text-[11px] font-semibold text-emerald-400 truncate',`📍 ${distInfo}`);
+        const subEl=el('div','text-[11px] font-semibold text-emerald-400 truncate',distInfo);
         txt.append(nmRow,subEl);
         l.append(makeAvatar(uid,'w-9 h-9 text-xs'),txt);
         const r=el('div','flex items-center gap-1.5 shrink-0');
@@ -230,11 +312,13 @@ function renderRadarBlips(revealAll){
     res.append(gridSlot);
 
     const drawCard=({uid,u,km,roadMin,isRoad})=>{
-      const distText=fmtDist(km);
+      const myAcc=myGeo?.acc||0, uAcc=u.geo?.acc||0, maxAcc=Math.max(myAcc,uAcc);
+      const inAcc=km!=null&&!isRoad&&maxAcc>=80&&km*1000<=(myAcc+uAcc+50);
+      const distText=km!=null&&km*1000<25?'< 25 m':fmtDist(km);
       const card=el('div','p-3 rounded-xl bg-[#242526] border border-white/10 flex items-center justify-between gap-2');
       const l=el('div','flex items-center gap-2.5 min-w-0 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
       const fmtDur=m=>m>=60?`${Math.floor(m/60)}g ${m%60?String(m%60).padStart(2,'0')+'p':''}`.trim():`${m}p`;
-      const subLbl=km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}`:`📍 Cách bạn ${distText}`):'📍 Chưa bật GPS';
+      const subLbl=km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}`:(inAcc?`📍 Rất gần (~${distText}, ±${maxAcc} m)`:`📍 Cách bạn ${distText}`)):'📍 Chưa bật GPS';
       l.append(makeAvatar(uid,'w-10 h-10 text-sm'), (()=>{const m=el('div','min-w-0'); m.append(el('div','text-sm font-bold truncate',u.name||'Người dùng'),el('div',`text-[11px] font-semibold ${km!=null?'text-emerald-400':'text-gray-400'}`,subLbl)); return m;})());
       const btns=el('div','flex gap-1.5 shrink-0');
       const chatB=el('button','px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold','Nhắn'); chatB.onclick=()=>openChat(uid);
@@ -271,7 +355,8 @@ function renderRadarBlips(revealAll){
     drawCards();
 
     const rangeTxt=radarRangeKm>0?`trong phạm vi ${radarRangeKm>=1?radarRangeKm+' km':Math.round(radarRangeKm*1000)+' m'}`:'ở mọi khoảng cách';
-    $('radarStatus').textContent=myGeo?`Đã định vị GPS · Quét ${rangeTxt}: tìm thấy ${inRange.length} người`:`Chưa có GPS của bạn · Tìm thấy ${allOthers.length} thành viên (bật GPS để đo mét/km)`;
+    const myAccTxt=myGeo?.acc?(myGeo.acc>100?` (Wi-Fi/PC ±${myGeo.acc} m)`:` (±${myGeo.acc} m)`):'';
+    $('radarStatus').textContent=myGeo?`Đã định vị${myAccTxt} · Quét ${rangeTxt}: tìm thấy ${inRange.length} người`:`Chưa có GPS của bạn · Tìm thấy ${allOthers.length} thành viên (bật GPS để đo mét/km)`;
   }
 }
 function drawRadarLine(x,y,color='#51CF66'){
