@@ -1,6 +1,6 @@
 /* RADAR (#186) */
 let radarScanning=false, radarRangeKm=10, radarMaxBlips=+(localStorage.getItem('radarMaxBlips')||6), radarGender=localStorage.getItem('radarGender')||'all', radarPage=0, radarListLimit=12, radarSearchKw='', radarOnlyOnline=false;
-let radarGpsGranted=false;
+let radarGpsGranted=false, radarUpdatingGps=false;
 
 function setRadarGpsBlocked(blocked, permDenied=false){
   radarGpsGranted=!blocked;
@@ -42,8 +42,8 @@ async function openRadarPage(){
       permState=p.state;
       p.onchange=()=>{
         if(viewMode!=='radar')return;
-        if(p.state==='denied') setRadarGpsBlocked(true,true);
-        else if(p.state==='granted') startRadarScanWithGps();
+        if(p.state==='denied'){ radarUpdatingGps=false; setRadarGpsBlocked(true,true); }
+        else if(p.state==='granted'&&!radarUpdatingGps&&!radarScanning&&!radarGpsGranted) startRadarScanWithGps();
       };
     }
   }catch(_){}
@@ -59,10 +59,16 @@ async function openRadarPage(){
 }
 
 function startRadarScanWithGps(){
-  if(radarScanning)return;
+  if(radarScanning||radarUpdatingGps)return;
+  radarUpdatingGps=true;
   const btn=$('radarScanBtn');
   if(btn) btn.disabled=true;
   if($('radarBtnText')) $('radarBtnText').textContent='Đang cập nhật GPS...';
+  $('radarCircle')?.querySelectorAll('.u186-dv').forEach(x=>x.remove());
+  $('radarLines')?.replaceChildren();
+  $('radarPairDist')?.classList.add('hidden');
+  $('radarPagerBar')?.remove();
+  $('radarResults')?.replaceChildren(el('div','col-span-full py-6 text-center text-xs text-emerald-400/80 font-semibold animate-pulse','📍 Đang cập nhật GPS mới nhất...'));
   autoGpsAndScan(true,false);
 }
 
@@ -141,6 +147,7 @@ function autoGpsAndScan(forceFresh=false, silentBg=false){
   const commitPos=pos=>{
     if(committed||!pos)return;
     committed=true;
+    radarUpdatingGps=false;
     if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
     clearTimeout(_geoBestTimer);
     if($('radarScanBtn')) $('radarScanBtn').disabled=false;
@@ -162,13 +169,16 @@ function autoGpsAndScan(forceFresh=false, silentBg=false){
     if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
     clearTimeout(_geoBestTimer);
     if(bestPos){ commitPos(bestPos); return; }
-    if($('radarScanBtn')) $('radarScanBtn').disabled=false;
     if(err&&err.code===1){
+      radarUpdatingGps=false;
+      if($('radarScanBtn')) $('radarScanBtn').disabled=false;
       setRadarGpsBlocked(true,true);
       showToast('Bạn phải cấp phép quyền GPS mới được sử dụng Rada!','red');
       return;
     }
     navigator.geolocation.getCurrentPosition(commitPos,e2=>{
+      radarUpdatingGps=false;
+      if($('radarScanBtn')) $('radarScanBtn').disabled=false;
       if(e2&&e2.code===1){
         setRadarGpsBlocked(true,true);
         showToast('Bạn phải cấp phép quyền GPS mới được sử dụng Rada!','red');
@@ -238,6 +248,7 @@ async function fetchRadarRoadDistances(){
   }catch(_){ clearTimeout(abortT); }
 }
 function renderRadarBlips(revealAll){
+  if(revealAll&&(radarUpdatingGps||!radarGpsGranted))return;
   const circle=$('radarCircle'), lines=$('radarLines'), res=$('radarResults');
   circle.querySelectorAll('.u186-dv').forEach(x=>x.remove()); lines.replaceChildren(); res.replaceChildren();
   $('radarPagerBar')?.remove();

@@ -1481,11 +1481,14 @@ function attachCallSignalListener(ref, callId){
           if(m.answer&&activeCall.pc) activeCall.pc.setRemoteDescription(new RTCSessionDescription(m.answer)).then(flushIce).catch(()=>{});
           startCallClock();
         }else if(m.status==='rejected'){
-          showToast('Đối phương đang bận hoặc từ chối cuộc gọi','amber');
+          const ctx={key:activeCall.key,info:activeCall.info,ref:activeCall.ref,withVideo:activeCall.withVideo};
           cleanupCallUI();
+          showCallRejectedOverlay(ctx);
         }else if(m.status==='ended'){
-          showToast('Cuộc gọi đã kết thúc');
+          const wasConn=!!activeCall.connected, durSec=activeCall.sec||0, ctx={key:activeCall.key,info:activeCall.info,ref:activeCall.ref,withVideo:activeCall.withVideo};
           cleanupCallUI();
+          if(wasConn) showCallEndedOverlay(ctx,durSec);
+          else showToast('Cuộc gọi đã kết thúc');
         }
       }
     });
@@ -1553,7 +1556,7 @@ async function startCall(key,info,withVideo){
     offerPayload={type:offer.type,sdp:offer.sdp};
   }catch(_){}
 
-  activeCall={callId,ref,withVideo,pc,sec:0,connected:false,unsub:attachCallSignalListener(ref,callId)};
+  activeCall={callId,key,info,ref,withVideo,pc,sec:0,connected:false,unsub:attachCallSignalListener(ref,callId)};
   playCallRingLoop();
   clearTimeout(callNoAnswerTimer);
   callNoAnswerTimer=setTimeout(()=>{
@@ -1566,7 +1569,13 @@ async function startCall(key,info,withVideo){
     showToast(msg,'amber');
     speakBusyNotice(msg);
     ref.push({uid:me.uid,sysType:'callSignal',callId,kind:withVideo?'video':'audio',status:'rejected',durText:'Không liên lạc được',text:`📵 Cuộc gọi ${withVideo?'video':'thoại'} nhỡ`,at:TS}).catch(()=>{});
-    setTimeout(()=>{ if(activeCall&&activeCall.callId===callId) cleanupCallUI(); },2800);
+    setTimeout(()=>{
+      if(activeCall&&activeCall.callId===callId){
+        const ctx={key:activeCall.key,info:activeCall.info,ref:activeCall.ref,withVideo:activeCall.withVideo};
+        cleanupCallUI();
+        showCallRejectedOverlay(ctx);
+      }
+    },2200);
   },30000);
   await ref.push({uid:me.uid,sysType:'callSignal',callId,kind:withVideo?'video':'audio',status:'ringing',offer:offerPayload,at:TS}).catch(fail);
 }
@@ -1617,9 +1626,12 @@ async function answerIncomingCall(){
   }catch(_){ $('callVideoPreview').classList.add('hidden'); }
 
   let pc=null, answerPayload=null;
+  const isGrp=d.ref.toString().includes('/groups/'), grpId=isGrp?d.ref.parent.key:null;
+  const ansKey=isGrp?('g:'+grpId):('u:'+d.callerUid);
+  const ansInfo={isGroup:isGrp,gid:grpId,peerUid:isGrp?null:d.callerUid,title:isGrp?(groups[grpId]?.name||'Nhóm'):(users[d.callerUid]?.name||'Người dùng')};
   try{
     pc=createCallPC(d.ref,d.callId,d.withVideo);
-    activeCall={callId:d.callId,ref:d.ref,withVideo:d.withVideo,pc,sec:0,connected:true,unsub:null};
+    activeCall={callId:d.callId,key:ansKey,info:ansInfo,ref:d.ref,withVideo:d.withVideo,pc,sec:0,connected:true,unsub:null};
     activeCall.unsub=attachCallSignalListener(d.ref,d.callId);
     tuneCallStreamAndSenders(pc,callStream);
     if(d.offer){
@@ -1752,6 +1764,156 @@ function endCall(){
     cur.ref.push({uid:me.uid,sysType:'callSignal',callId:cur.callId,kind:cur.withVideo?'video':'audio',status,durText,text:txt,at:TS}).catch(()=>{});
   }
   cleanupCallUI();
+  if(cur&&cur.connected&&cur.info){
+    showCallEndedOverlay({key:cur.key,info:cur.info,ref:cur.ref,withVideo:cur.withVideo},cur.sec||0);
+  }
+}
+
+function showCallEndedOverlay(ctx, durSec=0){
+  $('postCallOverlay')?.remove();
+  const info=ctx?.info||{};
+  const mm=String(Math.floor(durSec/60)).padStart(2,'0'), ss=String(durSec%60).padStart(2,'0');
+  const ov=el('div','fixed inset-0 z-[138] bg-[#303134] text-white flex flex-col justify-between p-6 text-center safe-top safe-bot');
+  ov.id='postCallOverlay';
+  ov.style.animation='fadeIn .18s ease';
+
+  const topRow=el('div','flex justify-end pt-1');
+  const closeX=el('button','w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center text-xl');
+  closeX.type='button'; closeX.innerHTML='<i class="fas fa-times"></i>';
+  closeX.onclick=()=>ov.remove();
+  topRow.append(closeX);
+
+  const center=el('div','flex flex-col items-center gap-3 my-auto');
+  const av=info.isGroup?makeGroupAvatar(groups[info.gid]||{},'w-24 h-24 text-3xl'):makeAvatar(info.peerUid,'w-24 h-24 text-3xl',false);
+  center.append(
+    av,
+    el('h3','text-2xl font-extrabold mt-2','Cuộc gọi đã kết thúc'),
+    el('div','text-sm font-semibold text-gray-300 tabular-nums',`${mm}:${ss}`),
+    el('div','text-sm font-semibold text-gray-200 mt-10','Bạn thấy chất lượng cuộc gọi như thế nào?')
+  );
+
+  const rateRow=el('div','flex items-center justify-center gap-10 mt-3');
+  const mkRate=(ic,lbl,val)=>{
+    const w=el('button','flex flex-col items-center gap-2 group'); w.type='button';
+    w.innerHTML=`<span class="w-12 h-12 rounded-full bg-[#45474a] group-hover:bg-blue-600 flex items-center justify-center text-lg transition"><i class="fas ${ic}"></i></span><span class="text-xs font-semibold text-gray-200">${lbl}</span>`;
+    w.onclick=()=>{
+      w.querySelector('span').classList.add('!bg-blue-600');
+      showToast(val==='good'?'Cảm ơn bạn! Cuộc gọi đạt chất lượng tốt.':'Đã ghi nhận góp ý chất lượng cuộc gọi.',val==='good'?'emerald':'blue');
+      setTimeout(()=>ov.remove(),480);
+    };
+    return w;
+  };
+  rateRow.append(mkRate('fa-thumbs-up','Tốt','good'),mkRate('fa-thumbs-down','Không tốt','bad'));
+  center.append(rateRow);
+
+  const foot=el('p','text-[11px] text-gray-400 max-w-xs mx-auto leading-relaxed pb-2','Đánh giá của bạn giúp S-Chat Social cải thiện chất lượng cuộc gọi thoại & video tốt hơn.');
+  ov.append(topRow,center,foot);
+  document.body.append(ov);
+}
+
+function showCallRejectedOverlay(ctx){
+  $('postCallOverlay')?.remove();
+  const info=ctx?.info||{}, isVid=!!ctx?.withVideo;
+  let recStream=null, mr=null, recTimer=0, chunks=[];
+  const stopMedia=()=>{
+    clearInterval(recTimer);
+    if(mr&&mr.state==='recording'){ try{ mr.onstop=null; mr.stop(); }catch(_){} }
+    if(recStream){ recStream.getTracks().forEach(t=>t.stop()); recStream=null; }
+  };
+  const closeOv=()=>{ stopMedia(); ov.remove(); };
+
+  const ov=el('div','fixed inset-0 z-[138] bg-[#303134] text-white flex flex-col justify-between p-6 text-center safe-top safe-bot');
+  ov.id='postCallOverlay';
+  ov.style.animation='fadeIn .18s ease';
+
+  const top=el('div','flex flex-col items-center gap-2 pt-10');
+  const av=info.isGroup?makeGroupAvatar(groups[info.gid]||{},'w-24 h-24 text-3xl'):makeAvatar(info.peerUid,'w-24 h-24 text-3xl',false);
+  top.append(av,el('h3','text-2xl font-extrabold mt-2',info.title||'Người dùng'),el('div','text-sm text-gray-300','Không trả lời'));
+
+  const midSlot=el('div','flex-1 flex flex-col items-center justify-center py-4');
+  const bot=el('div','grid grid-cols-3 items-start gap-4 max-w-sm w-full mx-auto pb-4');
+
+  const mkAct=(btnCls,ic,lbl,fn)=>{
+    const b=el('button','flex flex-col items-center gap-2.5 group'); b.type='button';
+    b.innerHTML=`<span class="w-16 h-16 rounded-full ${btnCls} flex items-center justify-center text-2xl shadow-xl transition group-active:scale-90"><i class="fas ${ic}"></i></span><span class="text-xs font-semibold text-gray-200 leading-tight max-w-[96px]">${lbl}</span>`;
+    b.onclick=fn; return b;
+  };
+
+  const cancelBtn=mkAct('bg-white text-gray-900','fa-times','Hủy',closeOv);
+
+  const midBtn=mkAct('bg-[#1c1d1f] text-white border border-white/10',isVid?'fa-camera':'fa-microphone',isVid?'Quay tin nhắn video':'Ghi âm tin nhắn thoại',async()=>{
+    if(!isVid){
+      try{
+        recStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+        const mime=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':(MediaRecorder.isTypeSupported('audio/mp4')?'audio/mp4':'');
+        mr=mime?new MediaRecorder(recStream,{mimeType:mime,audioBitsPerSecond:64000}):new MediaRecorder(recStream);
+        chunks=[]; let sec=0; const t0=Date.now();
+        mr.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+        mr.start();
+        midSlot.innerHTML=`<div class="px-5 py-3 rounded-2xl bg-black/35 border border-white/15 flex items-center gap-3 text-sm font-bold"><span class="w-3 h-3 rounded-full bg-rose-500 animate-pulse"></span><span id="pcRecTm">0:00</span><button type="button" id="pcRecSend" class="ml-2 px-4 py-1.5 rounded-full bg-blue-600 text-white text-xs font-bold">Gửi voice</button></div>`;
+        recTimer=setInterval(()=>{
+          sec=Math.floor((Date.now()-t0)/1000);
+          if($('pcRecTm')) $('pcRecTm').textContent=`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
+          if(sec>=30) $('pcRecSend')?.click();
+        },250);
+        $('pcRecSend').onclick=()=>{
+          const dur=Math.max(1,Math.round((Date.now()-t0)/1000));
+          mr.onstop=()=>{
+            const blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'}), r=new FileReader();
+            r.onload=()=>{ ctx.ref.push({uid:me.uid,audio:r.result,dur,at:TS}).then(()=>{ showToast('Đã gửi tin nhắn thoại','emerald'); closeOv(); }).catch(fail); };
+            r.readAsDataURL(blob);
+          };
+          clearInterval(recTimer); mr.stop();
+          if(recStream){ recStream.getTracks().forEach(t=>t.stop()); recStream=null; }
+        };
+      }catch(_){ showToast('Hãy cấp quyền Micro để ghi âm','amber'); }
+      return;
+    }
+
+    try{
+      recStream=await navigator.mediaDevices.getUserMedia({audio:true,video:{facingMode:'user',width:{ideal:480},height:{ideal:640},frameRate:{ideal:24}}});
+      midSlot.innerHTML=`<div class="w-56 space-y-3"><video id="pcVidPrev" autoplay muted playsinline class="w-56 h-72 rounded-2xl object-cover bg-black border border-white/20 shadow-2xl" style="transform:scaleX(-1)"></video><div class="flex items-center justify-center gap-3"><span id="pcVidTm" class="text-xs font-bold px-3 py-1 rounded-full bg-rose-600">🔴 0:00</span><button type="button" id="pcVidSend" class="px-4 py-1.5 rounded-full bg-blue-600 text-white text-xs font-bold">Gửi video</button></div></div>`;
+      $('pcVidPrev').srcObject=recStream;
+      const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp8')?'video/webm;codecs=vp8':(MediaRecorder.isTypeSupported('video/mp4')?'video/mp4':'');
+      mr=mime?new MediaRecorder(recStream,{mimeType:mime,videoBitsPerSecond:650000,audioBitsPerSecond:64000}):new MediaRecorder(recStream);
+      chunks=[]; const t0=Date.now();
+      mr.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+      mr.start(250);
+      recTimer=setInterval(()=>{
+        const sec=Math.floor((Date.now()-t0)/1000);
+        if($('pcVidTm')) $('pcVidTm').textContent=`🔴 ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
+        if(sec>=12) $('pcVidSend')?.click();
+      },250);
+      $('pcVidSend').onclick=()=>{
+        mr.onstop=()=>{
+          const blob=new Blob(chunks,{type:mr.mimeType||'video/webm'});
+          if(blob.size>3*1024*1024){ showToast('Video vượt quá 3 MB, hãy quay ngắn hơn','amber'); return; }
+          const r=new FileReader();
+          r.onload=()=>{ ctx.ref.push({uid:me.uid,video:r.result,fileName:`video-${Date.now()}.webm`,at:TS}).then(()=>{ showToast('Đã gửi tin nhắn video','emerald'); closeOv(); }).catch(fail); };
+          r.readAsDataURL(blob);
+        };
+        clearInterval(recTimer); mr.stop();
+        if(recStream){ recStream.getTracks().forEach(t=>t.stop()); recStream=null; }
+      };
+    }catch(_){
+      const fi=document.createElement('input'); fi.type='file'; fi.accept='video/*'; fi.capture='user';
+      fi.onchange=()=>{
+        const f=fi.files[0]; if(!f)return;
+        if(f.size>3*1024*1024) return showToast('Video gửi tối đa 3 MB','amber');
+        const r=new FileReader(); r.onload=()=>{ ctx.ref.push({uid:me.uid,video:r.result,fileName:f.name,at:TS}).then(()=>{ showToast('Đã gửi tin nhắn video','emerald'); closeOv(); }).catch(fail); }; r.readAsDataURL(f);
+      };
+      fi.click();
+    }
+  });
+
+  const retryBtn=mkAct('bg-[#22c55e] text-white',isVid?'fa-video':'fa-phone','Gọi lại',()=>{
+    closeOv();
+    startCall(ctx.key,ctx.info,isVid);
+  });
+
+  bot.append(cancelBtn,midBtn,retryBtn);
+  ov.append(top,midSlot,bot);
+  document.body.append(ov);
 }
 
 /* ================== GROUP MEMBERS & FRIEND-ONLY CREATION ================== */
