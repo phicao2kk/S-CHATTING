@@ -1,14 +1,94 @@
 /* RADAR (#186) */
 let radarScanning=false, radarRangeKm=10, radarMaxBlips=+(localStorage.getItem('radarMaxBlips')||6), radarGender=localStorage.getItem('radarGender')||'all', radarPage=0, radarListLimit=12, radarSearchKw='', radarOnlyOnline=false;
-function openRadarPage(){
+let radarGpsGranted=false;
+
+function setRadarGpsBlocked(blocked, permDenied=false){
+  radarGpsGranted=!blocked;
+  $('radarGpsGate')?.classList.toggle('hidden',!blocked);
+  ['radarControlsRow','radarCircle','radarActionRow','radarStatus','radarResults'].forEach(id=>{
+    $(id)?.classList.toggle('hidden',blocked);
+  });
+  if(blocked){
+    $('radarPairDist')?.classList.add('hidden');
+    $('radarPagerBar')?.remove();
+    const desc=$('radarGpsGateDesc'), btn=$('radarGrantGpsBtn');
+    if(desc){
+      desc.innerHTML=permDenied
+        ?'Trình duyệt đang <b>từ chối quyền Vị trí (GPS)</b>. Bạn bắt buộc phải cấp phép quyền GPS mới được sử dụng Rada.<br><span class="text-[11px] text-amber-300 block mt-1.5">Nếu trình duyệt không tự hiện hộp thoại hỏi lại: hãy bấm biểu tượng 🔒/⚙️ trên thanh địa chỉ (hoặc vào Cài đặt thiết bị → Vị trí) bật Cho phép, rồi bấm nút bên dưới.</span>'
+        :'Bạn phải cấp phép quyền truy cập GPS trên trình duyệt mới được sử dụng tính năng Rada quét bạn ở gần.';
+    }
+    if(btn) btn.querySelector('span').textContent=permDenied?'Đã bật, cấp phép & thử lại':'Cấp phép quyền GPS';
+  }
+}
+
+async function openRadarPage(){
   cancelAnimationFrame(_radarRaf);
   hideAllViews(); viewMode='radar'; radarScanning=false;
   $('radarLayout').classList.remove('hidden');
   $('navRadar').classList.add('text-blue-400');
   document.querySelectorAll('.u041-tab').forEach(b=>b.classList.toggle('is-cur',b.dataset.mb==='radar'));
-  moveRail(1); updateRadarRangeUI(); renderRadarBlips(false);
-  if(users[me?.uid]?.geo){ runRadarScan(true); autoGpsAndScan(false,true); }
-  else autoGpsAndScan(false,false);
+  moveRail(1); updateRadarRangeUI();
+
+  if(!navigator.geolocation){
+    setRadarGpsBlocked(true,true);
+    if($('radarGpsGateDesc')) $('radarGpsGateDesc').textContent='Thiết bị hoặc trình duyệt này không hỗ trợ GPS nên không thể dùng tính năng Rada.';
+    return;
+  }
+
+  let permState='prompt';
+  try{
+    if(navigator.permissions?.query){
+      const p=await navigator.permissions.query({name:'geolocation'});
+      permState=p.state;
+      p.onchange=()=>{
+        if(viewMode!=='radar')return;
+        if(p.state==='denied') setRadarGpsBlocked(true,true);
+        else if(p.state==='granted') startRadarScanWithGps();
+      };
+    }
+  }catch(_){}
+
+  if(viewMode!=='radar')return;
+  if(permState==='denied'){
+    setRadarGpsBlocked(true,true);
+    return;
+  }
+  setRadarGpsBlocked(false);
+  renderRadarBlips(false);
+  startRadarScanWithGps();
+}
+
+function startRadarScanWithGps(){
+  if(radarScanning)return;
+  const btn=$('radarScanBtn');
+  if(btn) btn.disabled=true;
+  if($('radarBtnText')) $('radarBtnText').textContent='Đang cập nhật GPS...';
+  autoGpsAndScan(true,false);
+}
+
+function requestRadarGpsPermission(){
+  if(!navigator.geolocation) return showToast('Trình duyệt không hỗ trợ GPS','red');
+  const btn=$('radarGrantGpsBtn');
+  if(btn){ btn.disabled=true; btn.querySelector('span').textContent='Đang yêu cầu quyền GPS...'; }
+  navigator.geolocation.getCurrentPosition(pos=>{
+    if(btn){ btn.disabled=false; btn.querySelector('span').textContent='Cấp phép quyền GPS'; }
+    setRadarGpsBlocked(false);
+    const acc=Math.round(pos.coords.accuracy||0);
+    const geo={lat:pos.coords.latitude,lon:pos.coords.longitude,acc,at:Date.now()};
+    if(!users[me.uid]) users[me.uid]={}; users[me.uid].geo=geo;
+    root.child(`users/${me.uid}/geo`).set({lat:geo.lat,lon:geo.lon,acc,at:TS}).catch(()=>{});
+    showToast('✓ Đã cấp quyền GPS! Đang quét Rada...','emerald');
+    startRadarScanWithGps();
+  },err=>{
+    if(btn) btn.disabled=false;
+    if(err&&err.code===1){
+      setRadarGpsBlocked(true,true);
+      showToast('Bạn phải cấp quyền GPS mới được sử dụng Rada!','red');
+    }else{
+      setRadarGpsBlocked(false);
+      startRadarScanWithGps();
+    }
+  },{enableHighAccuracy:true,timeout:8000,maximumAge:0});
 }
 function fmtDist(km){
   if(km==null)return'Chưa bật GPS';
@@ -49,13 +129,13 @@ function setRadarGender(g){
 let _geoWatchId=null, _geoBestTimer=0;
 function autoGpsAndScan(forceFresh=false, silentBg=false){
   if(!navigator.geolocation){
-    $('radarStatus').textContent='Thiết bị không hỗ trợ GPS — đang quét theo danh sách...';
-    if(!silentBg) runRadarScan();
+    if($('radarScanBtn')) $('radarScanBtn').disabled=false;
+    setRadarGpsBlocked(true,true);
     return;
   }
   if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
   clearTimeout(_geoBestTimer);
-  if(!silentBg) $('radarStatus').textContent='Đang dò vị trí chính xác nhất...';
+  if(!silentBg&&$('radarStatus')) $('radarStatus').textContent='Đang cập nhật GPS mới nhất trước khi quét...';
 
   let bestPos=null, committed=false;
   const commitPos=pos=>{
@@ -63,12 +143,13 @@ function autoGpsAndScan(forceFresh=false, silentBg=false){
     committed=true;
     if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
     clearTimeout(_geoBestTimer);
+    if($('radarScanBtn')) $('radarScanBtn').disabled=false;
+    setRadarGpsBlocked(false);
     const acc=Math.round(pos.coords.accuracy||0);
     const prev=users[me?.uid]?.geo;
     const geo={lat:pos.coords.latitude,lon:pos.coords.longitude,acc,at:Date.now()};
     if(!users[me.uid]) users[me.uid]={}; users[me.uid].geo=geo;
     root.child(`users/${me.uid}/geo`).set({lat:geo.lat,lon:geo.lon,acc,at:TS}).catch(()=>{});
-    if(forceFresh) showToast(acc>120?`📍 Đã cập nhật vị trí (Wi-Fi/PC ±${acc} m)`:`📍 Đã khóa GPS chính xác (±${acc} m)`,acc>120?'amber':'emerald');
     if(viewMode==='radar'){
       const moved=!prev||haversineKm(prev.lat,prev.lon,geo.lat,geo.lon)>0.01||(prev.acc&&Math.abs(prev.acc-acc)>=15);
       if(!silentBg) runRadarScan();
@@ -81,22 +162,33 @@ function autoGpsAndScan(forceFresh=false, silentBg=false){
     if(_geoWatchId!=null){ navigator.geolocation.clearWatch(_geoWatchId); _geoWatchId=null; }
     clearTimeout(_geoBestTimer);
     if(bestPos){ commitPos(bestPos); return; }
+    if($('radarScanBtn')) $('radarScanBtn').disabled=false;
     if(err&&err.code===1){
-      showToast('Chưa cấp quyền Vị trí cho App PWA — hãy bật trong Cài đặt thiết bị','amber');
-      if($('radarStatus')) $('radarStatus').textContent='Chưa bật quyền Vị trí trên App. Bấm "Cập nhật GPS" sau khi bật.';
-      if(viewMode==='radar'&&!silentBg) runRadarScan();
-    }else{
-      navigator.geolocation.getCurrentPosition(commitPos,()=>{
-        showToast('Không bắt được GPS vệ tinh — đang quét theo dữ liệu gần nhất','amber');
-        if(viewMode==='radar'&&!silentBg) runRadarScan();
-      },{enableHighAccuracy:false,timeout:6000,maximumAge:60000});
+      setRadarGpsBlocked(true,true);
+      showToast('Bạn phải cấp phép quyền GPS mới được sử dụng Rada!','red');
+      return;
     }
+    navigator.geolocation.getCurrentPosition(commitPos,e2=>{
+      if(e2&&e2.code===1){
+        setRadarGpsBlocked(true,true);
+        showToast('Bạn phải cấp phép quyền GPS mới được sử dụng Rada!','red');
+        return;
+      }
+      if(users[me?.uid]?.geo){
+        setRadarGpsBlocked(false);
+        showToast('Tín hiệu GPS yếu — đang quét theo vị trí vừa lưu','amber');
+        if(viewMode==='radar'&&!silentBg) runRadarScan();
+      }else{
+        if($('radarBtnText')) $('radarBtnText').textContent='Quét lại';
+        if($('radarStatus')) $('radarStatus').textContent='Chưa bắt được tín hiệu GPS — hãy bật định vị rồi bấm Quét lại.';
+      }
+    },{enableHighAccuracy:false,timeout:6000,maximumAge:60000});
   };
 
   _geoBestTimer=setTimeout(()=>{
     if(bestPos) commitPos(bestPos);
     else onFail({code:3});
-  }, forceFresh?2600:2200);
+  }, forceFresh?2500:2200);
 
   _geoWatchId=navigator.geolocation.watchPosition(pos=>{
     const acc=pos.coords.accuracy||9999;
@@ -109,7 +201,7 @@ function haversineKm(lat1,lon1,lat2,lon2){
   const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
   return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
 }
-function shareMyGeo(){ autoGpsAndScan(true); }
+function shareMyGeo(){ startRadarScanWithGps(); }
 const _roadDistCache={};
 function getRoadCacheKey(g1,g2){
   return `${Number(g1.lat).toFixed(4)},${Number(g1.lon).toFixed(4)}|${Number(g2.lat).toFixed(4)},${Number(g2.lon).toFixed(4)}`;
@@ -367,6 +459,7 @@ function drawRadarLine(x,y,color='#51CF66'){
 }
 let _radarRaf=0;
 function runRadarScan(fast=false){
+  if(!radarGpsGranted){ setRadarGpsBlocked(true,false); return; }
   cancelAnimationFrame(_radarRaf);
   radarScanning=true;
   const box=$('radarBox'), sw=$('radarSweep');

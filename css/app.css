@@ -404,8 +404,8 @@ html.is-compact .glass-card{border-radius:.9rem}
 .u186-dv:hover{z-index:20}
 .u186-dv.compact span.lbl{opacity:0;pointer-events:none;transition:opacity .18s}
 .u186-dv.compact:hover span.lbl,.u186-dv.compact.on span.lbl{opacity:1;pointer-events:auto}
-#callVideoPreview{transform:scaleX(-1)}
-#callVideoPreview.no-mirror{transform:none}
+#callVideoPreview,#callRemoteVideo{transform:scaleX(-1)}
+#callVideoPreview.no-mirror,#callRemoteVideo.no-mirror{transform:none}
 
 /* #450 Scroll to bottom button */
 .u450-down{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);z-index:15;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--ux-surface);color:var(--ct-accent,var(--ux-accent));box-shadow:0 0 0 1px var(--ux-line),0 10px 22px -10px var(--ux-shadow-strong);overflow:hidden;transition:transform .45s var(--ux-spring),opacity .22s,visibility 0s}

@@ -1414,28 +1414,58 @@ function speakBusyNotice(text){
   }catch(_){}
 }
 
+function getCallMediaConstraints(withVideo){
+  return {
+    audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},
+    video:withVideo?{facingMode:'user',width:{ideal:640,max:960},height:{ideal:480,max:720},frameRate:{ideal:24,max:30}}:false
+  };
+}
+function tuneCallStreamAndSenders(pc, stream){
+  if(!pc||!stream)return;
+  stream.getTracks().forEach(t=>{
+    if(t.kind==='video'&&'contentHint' in t) t.contentHint='motion';
+    const sender=pc.addTrack(t,stream);
+    if(t.kind==='video'&&sender?.getParameters&&sender?.setParameters){
+      try{
+        const p=sender.getParameters()||{};
+        if(!p.encodings||!p.encodings.length) p.encodings=[{}];
+        p.encodings[0].maxBitrate=650000;
+        p.encodings[0].maxFramerate=24;
+        p.degradationPreference='maintain-framerate';
+        sender.setParameters(p).catch(()=>{});
+      }catch(_){}
+    }
+  });
+}
 function createCallPC(ref, callId, withVideo){
-  const pc=new RTCPeerConnection({iceServers:typeof getRtcIceServers==='function'?getRtcIceServers():[{urls:'stun:stun.l.google.com:19302'}]});
+  const pc=new RTCPeerConnection({
+    iceServers:typeof getRtcIceServers==='function'?getRtcIceServers():[{urls:'stun:stun.l.google.com:19302'}],
+    iceCandidatePoolSize:2
+  });
   const fallbackStream=new MediaStream();
   pc.onicecandidate=e=>{
-    if(e.candidate) ref.push({uid:me.uid,sysType:'webrtc',callId,ice:e.candidate.toJSON(),at:TS}).catch(()=>{});
+    if(!e.candidate)return;
+    const rIce=ref.push({uid:me.uid,sysType:'webrtc',callId,ice:e.candidate.toJSON(),at:TS});
+    rIce.onDisconnect().remove().catch(()=>{});
   };
   pc.ontrack=e=>{
+    if(e.receiver&&'playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint=0.04;
     const stream=(e.streams&&e.streams[0])?e.streams[0]:(fallbackStream.addTrack(e.track),fallbackStream);
     if(withVideo && $('callRemoteVideo')){
-      $('callRemoteVideo').srcObject=stream;
-      $('callRemoteVideo').play().catch(()=>{});
+      const rv=$('callRemoteVideo');
+      if(rv.srcObject!==stream){ rv.srcObject=stream; rv.play().catch(()=>{}); }
+      rv.classList.toggle('no-mirror',!!activeCall?.remoteNoMirror);
       $('callVideoStage')?.classList.remove('hidden');
     }else if($('callRemoteAudio')){
-      $('callRemoteAudio').srcObject=stream;
-      $('callRemoteAudio').play().catch(()=>{});
+      const ra=$('callRemoteAudio');
+      if(ra.srcObject!==stream){ ra.srcObject=stream; ra.play().catch(()=>{}); }
     }
   };
   return pc;
 }
 
 function attachCallSignalListener(ref, callId){
-  const q=ref.limitToLast(30), iceQ=[], seenIce=new Set();
+  const q=ref.limitToLast(60), iceQ=[], seenIce=new Set();
   const flushIce=()=>{
     if(!activeCall?.pc?.remoteDescription)return;
     while(iceQ.length) activeCall.pc.addIceCandidate(new RTCIceCandidate(iceQ.shift())).catch(()=>{});
@@ -1460,10 +1490,18 @@ function attachCallSignalListener(ref, callId){
       }
     });
     entries.forEach(([mid,m])=>{
-      if(!m||m.uid===me.uid||m.callId!==callId||m.sysType!=='webrtc'||!m.ice||seenIce.has(mid))return;
+      if(!m||m.uid===me.uid||m.callId!==callId||m.sysType!=='webrtc'||seenIce.has(mid))return;
       seenIce.add(mid);
+      if(m.camFlip){
+        if(activeCall) activeCall.remoteNoMirror=!!m.noMirror;
+        $('callRemoteVideo')?.classList.toggle('no-mirror',!!m.noMirror);
+        setTimeout(()=>ref.child(mid).remove().catch(()=>{}),1500);
+        return;
+      }
+      if(!m.ice)return;
       if(activeCall?.pc?.remoteDescription) activeCall.pc.addIceCandidate(new RTCIceCandidate(m.ice)).catch(()=>{});
       else iceQ.push(m.ice);
+      setTimeout(()=>ref.child(mid).remove().catch(()=>{}),4000);
     });
   });
   return ()=>{ try{ q.off('value',fn); }catch(_){} iceQ.length=0; seenIce.clear(); };
@@ -1496,7 +1534,7 @@ async function startCall(key,info,withVideo){
   $('callModal').classList.remove('hidden');
 
   try{
-    callStream=await navigator.mediaDevices.getUserMedia({audio:true,video:withVideo});
+    callStream=await navigator.mediaDevices.getUserMedia(getCallMediaConstraints(withVideo));
     if(withVideo){ $('callVideoPreview').srcObject=callStream; $('callVideoPreview').classList.remove('hidden'); }
     else $('callVideoPreview').classList.add('hidden');
   }catch(_){
@@ -1509,7 +1547,7 @@ async function startCall(key,info,withVideo){
   let pc=null, offerPayload=null;
   try{
     pc=createCallPC(ref,callId,withVideo);
-    if(callStream) callStream.getTracks().forEach(t=>pc.addTrack(t,callStream));
+    tuneCallStreamAndSenders(pc,callStream);
     const offer=await pc.createOffer();
     await pc.setLocalDescription(offer);
     offerPayload={type:offer.type,sdp:offer.sdp};
@@ -1573,7 +1611,7 @@ async function answerIncomingCall(){
   $('callModal').classList.remove('hidden');
 
   try{
-    callStream=await navigator.mediaDevices.getUserMedia({audio:true,video:d.withVideo});
+    callStream=await navigator.mediaDevices.getUserMedia(getCallMediaConstraints(d.withVideo));
     if(d.withVideo){ $('callVideoPreview').srcObject=callStream; $('callVideoPreview').classList.remove('hidden'); }
     else $('callVideoPreview').classList.add('hidden');
   }catch(_){ $('callVideoPreview').classList.add('hidden'); }
@@ -1583,7 +1621,7 @@ async function answerIncomingCall(){
     pc=createCallPC(d.ref,d.callId,d.withVideo);
     activeCall={callId:d.callId,ref:d.ref,withVideo:d.withVideo,pc,sec:0,connected:true,unsub:null};
     activeCall.unsub=attachCallSignalListener(d.ref,d.callId);
-    if(callStream) callStream.getTracks().forEach(t=>pc.addTrack(t,callStream));
+    tuneCallStreamAndSenders(pc,callStream);
     if(d.offer){
       await pc.setRemoteDescription(new RTCSessionDescription(d.offer));
       const ans=await pc.createAnswer();
@@ -1663,16 +1701,19 @@ async function toggleCallFlip(){
   if(!callStream)return;
   callFacing=callFacing==='user'?'environment':'user';
   try{
-    const newSt=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:callFacing}});
+    const newSt=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:callFacing,width:{ideal:640,max:960},height:{ideal:480,max:720},frameRate:{ideal:24,max:30}}});
     const newTrack=newSt.getVideoTracks()[0], oldTrack=callStream.getVideoTracks()[0];
     if(oldTrack){ callStream.removeTrack(oldTrack); oldTrack.stop(); }
     if(newTrack){
+      if('contentHint' in newTrack) newTrack.contentHint='motion';
       callStream.addTrack(newTrack);
       newTrack.enabled=!callCamOff;
       const sender=activeCall?.pc?.getSenders?.().find(s=>s.track&&s.track.kind==='video');
       if(sender) await sender.replaceTrack(newTrack);
     }
-    $('callVideoPreview')?.classList.toggle('no-mirror',callFacing!=='user');
+    const isRear=callFacing!=='user';
+    $('callVideoPreview')?.classList.toggle('no-mirror',isRear);
+    if(activeCall?.ref) activeCall.ref.push({uid:me.uid,sysType:'webrtc',callId:activeCall.callId,camFlip:true,noMirror:isRear,at:TS}).catch(()=>{});
   }catch(_){ showToast('Thiết bị chỉ có 1 camera','amber'); callFacing='user'; }
 }
 
@@ -1692,6 +1733,7 @@ function cleanupCallUI(){
   if($('callMuteBtn')) $('callMuteBtn').innerHTML='<i class="fas fa-microphone"></i>';
   if($('callCamBtn')) $('callCamBtn').innerHTML='<i class="fas fa-video"></i>';
   $('callVideoPreview')?.classList.remove('no-mirror');
+  $('callRemoteVideo')?.classList.remove('no-mirror');
   $('callVideoPreview')?.classList.add('hidden');
   $('callVideoStage')?.classList.add('hidden');
   if($('callRemoteVideo')) $('callRemoteVideo').srcObject=null;
