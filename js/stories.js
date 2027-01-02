@@ -629,7 +629,7 @@ function openStoryArchiveModal() {
   ov.onclick = e => { if (e.target === ov) closeFn(); };
 }
 
-let storyVideoDur = 0;
+let storyVideoDur = 0, _storyObjUrl = '';
 function readVideoDuration(file) {
   return new Promise((res, rej) => {
     const v = document.createElement('video'), url = URL.createObjectURL(file);
@@ -726,13 +726,17 @@ $('storyFile').onchange = async () => {
         return showToast('Video gốc quá lớn (tối đa 60 MB)', 'red');
       }
       storyVideoDur = Math.max(1, Math.min(20, Math.round(dur)));
-      $('storyPreviewVid').src = URL.createObjectURL(f);
+      if (_storyObjUrl) URL.revokeObjectURL(_storyObjUrl);
+      _storyObjUrl = URL.createObjectURL(f);
+      $('storyPreviewVid').src = _storyObjUrl;
       setStoryMode('video');
     } catch (err) { $('storyFile').value = ''; fail(err); }
     return;
   }
   storyVideoDur = 0;
-  $('storyPreviewImg').src = URL.createObjectURL(f);
+  if (_storyObjUrl) URL.revokeObjectURL(_storyObjUrl);
+  _storyObjUrl = URL.createObjectURL(f);
+  $('storyPreviewImg').src = _storyObjUrl;
   setStoryMode('photo');
 };
 $('storyCaption').oninput = () => { if (storyCreateMode === 'text') $('storyPreviewTxt').textContent = $('storyCaption').value.trim() || 'Bắt đầu nhập...'; };
@@ -793,8 +797,9 @@ function renderStories() {
     b.onclick = () => openUserStories(uid);
     const img = safeImg(latest.img), vid = safeVid(latest.video);
     if (vid) {
-      const v = el('video', 'w-full h-full object-cover'); v.src = vid; v.muted = true; v.playsInline = true; v.loop = true; v.autoplay = true;
-      b.append(v);
+      const v = el('video', 'w-full h-full object-cover pointer-events-none bg-black'); v.src = vid; v.muted = true; v.playsInline = true; v.preload = 'metadata';
+      v.onloadedmetadata = () => { try { v.currentTime = 0.1; } catch (_) {} };
+      b.append(v, el('span', 'absolute top-2 right-2 w-6 h-6 rounded-full bg-black/60 text-white text-[10px] flex items-center justify-center', '▶'));
     } else if (img) {
       const i = el('img', 'w-full h-full object-cover'); i.src = img;
       if (latest.filter) i.style.filter = (STORY_FILTERS.find(f => f.id === latest.filter) || {}).css || 'none';
@@ -1377,6 +1382,7 @@ function viewStory(id, s, list = null, idx = 0, hlMeta = null) {
       svPaused = true;
       window.getSelection?.()?.removeAllRanges?.();
       if (svAudio) svAudio.pause();
+      if (svVideoEl) svVideoEl.pause();
     }, 170);
   };
   cardWrap.ontouchend = e => {
@@ -1387,6 +1393,7 @@ function viewStory(id, s, list = null, idx = 0, hlMeta = null) {
       isHolding = false;
       svPaused = false;
       if (svAudio && !svMuted) svAudio.play().catch(() => {});
+      if (svVideoEl) svVideoEl.play().catch(() => {});
       _svHoldBlockTapUntil = Date.now() + 260;
       return;
     }
@@ -1402,7 +1409,11 @@ function viewStory(id, s, list = null, idx = 0, hlMeta = null) {
   };
   cardWrap.ontouchcancel = () => {
     clearTimeout(holdTimer);
-    if (isHolding) { isHolding = false; svPaused = false; if (svAudio && !svMuted) svAudio.play().catch(() => {}); }
+    if (isHolding) {
+      isHolding = false; svPaused = false;
+      if (svAudio && !svMuted) svAudio.play().catch(() => {});
+      if (svVideoEl) svVideoEl.play().catch(() => {});
+    }
   };
 
   let ownerBar = $('svOwnerBar');

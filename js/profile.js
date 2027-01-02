@@ -1,5 +1,5 @@
 /* PROFILE PAGE + FRIENDS + AVATAR CROPPER + FACEBOOK-STYLE EDIT PROFILE & HIGHLIGHTS */
-let profileSearchTerm = '', _viewAsPublic = false;
+let profileSearchTerm = '', _viewAsPublic = false, profilePostLimit = 15;
 
 function setOdometer(elNode, num) {
   const s = String(num);
@@ -106,7 +106,7 @@ function openVisitorsModal(uid) {
 }
 
 function openProfilePage(uid) {
-  hideAllViews(); viewingProfileUid = uid || me.uid; viewMode = 'profile'; profileTab = 'all'; profileSearchTerm = ''; _viewAsPublic = false;
+  hideAllViews(); viewingProfileUid = uid || me.uid; viewMode = 'profile'; profileTab = 'all'; profileSearchTerm = ''; _viewAsPublic = false; profilePostLimit = 15;
   $('profileLayout').classList.remove('hidden');
   $('navProfile')?.classList.toggle('text-blue-400', viewingProfileUid === me.uid);
   if (viewingProfileUid === me.uid) { moveRail(2); document.querySelectorAll('.u041-tab').forEach(b => b.classList.remove('is-cur')); }
@@ -122,6 +122,12 @@ function openProfilePage(uid) {
       });
       if (added && viewMode === 'profile' && viewingProfileUid === targetUid) renderProfilePage();
     }).catch(() => {});
+    if (targetUid !== me.uid && !friendsMap[targetUid]) {
+      root.child('friends/' + targetUid).once('value', snap => {
+        friendsMap[targetUid] = snap.val() || {};
+        if (viewMode === 'profile' && viewingProfileUid === targetUid) renderProfilePage();
+      }).catch(() => {});
+    }
   }
 }
 
@@ -698,10 +704,16 @@ function renderProfilePage() {
   const orderedPosts = [...userPosts].sort(([a], [b]) => a === pinId ? -1 : b === pinId ? 1 : 0);
   if (!orderedPosts.length) rightCol.append(el('div', 'glass-card p-8 text-center text-sm text-gray-400', 'Chưa có bài viết nào.'));
   else if (profilePostView === 'list') {
-    orderedPosts.forEach(([id, p]) => {
+    orderedPosts.slice(0, profilePostLimit).forEach(([id, p]) => {
       if (id === pinId) rightCol.append(el('div', 'text-xs font-bold text-amber-400 px-1 -mb-2', '📌 Bài viết đã ghim'));
       rightCol.append(renderPostCard(id, p));
     });
+    if (orderedPosts.length > profilePostLimit) {
+      const moreB = el('button', 'w-full py-3 rounded-2xl glass-card hover:bg-white/5 text-xs sm:text-sm font-bold text-blue-400', `Xem thêm bài viết (${orderedPosts.length - profilePostLimit} bài cũ hơn)`);
+      moreB.type = 'button';
+      moreB.onclick = () => { profilePostLimit += 15; renderProfilePage(); };
+      rightCol.append(moreB);
+    }
   } else {
     const groupsByMonth = {};
     orderedPosts.forEach(([id, p]) => { const d = p.at ? new Date(p.at) : new Date(), lb = `Tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`; (groupsByMonth[lb] || (groupsByMonth[lb] = [])).push([id, p]); });

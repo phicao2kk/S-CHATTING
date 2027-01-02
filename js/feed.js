@@ -103,7 +103,7 @@ function openCpEditPhotosModal(focusIdx=0){
       };
       const rmB=el('button','w-8 h-8 rounded-full bg-black/75 hover:bg-red-600 text-white border border-white/15 flex items-center justify-center text-sm','✕');
       rmB.type='button'; rmB.title='Gỡ ảnh này';
-      rmB.onclick=()=>{ cpSelectedFiles.splice(idx,1); draw(); renderPostPreviewGrid(); };
+      rmB.onclick=()=>{ const rm=cpSelectedFiles.splice(idx,1)[0]; if(rm?.url?.startsWith('blob:'))URL.revokeObjectURL(rm.url); draw(); renderPostPreviewGrid(); };
       topActs.append(edB,rmB);
       imgWrap.append(im,topActs);
 

@@ -635,6 +635,29 @@ function mountChatRoom(container, key, opts, mode='popup'){
   };
   moreBtn.onclick=e=>{ e.stopPropagation(); showChatHeaderMenu(moreBtn,key,{isGroup,gid:opts.gid,peerUid:uid,title}); };
 
+  watchChatReadRoom(roomKey);
+  watchTypingRoom(roomKey);
+  const renderQueued=()=>{
+    msgs.querySelectorAll('[data-qid]').forEach(n=>n.remove());
+    const mine=offlineQueue.filter(x=>x.roomKey===roomKey);
+    if(!mine.length){ syncNetBanner(isNetOnline); return; }
+    mine.forEach(item=>{
+      const qRow=el('div','flex justify-end mt-1.5'); qRow.dataset.qid=item.qid;
+      const qb=el('div','u078-bub u091-q px-3 py-2 rounded-2xl text-sm bg-blue-600/30 text-white max-w-[78%] space-y-1.5');
+      qb.append(el('div','whitespace-pre-wrap break-words',item.payload?.text||'Tin nhắn'));
+      const act=el('div','flex items-center justify-between gap-2 text-[10.5px] text-blue-200 pt-0.5');
+      act.append(el('span','opacity-85','Đang chờ mạng'));
+      const btns=el('div','flex items-center gap-1.5 shrink-0');
+      const reB=el('button','px-2 py-0.5 rounded-md bg-blue-500/40 hover:bg-blue-500 text-white font-bold','↻ Gửi lại');
+      reB.type='button'; reB.onclick=e=>{ e.stopPropagation(); retryOfflineMsg(item.qid); };
+      const cxB=el('button','px-2 py-0.5 rounded-md bg-red-500/35 hover:bg-red-500 text-white font-bold','✕ Hủy');
+      cxB.type='button'; cxB.onclick=e=>{ e.stopPropagation(); cancelOfflineMsg(item.qid); };
+      btns.append(reB,cxB); act.append(btns); qb.append(act); qRow.append(qb);
+      if(typEl.parentNode===msgs) msgs.insertBefore(qRow,typEl);
+      else msgs.append(qRow);
+    });
+    syncNetBanner(isNetOnline);
+  };
   let latestData={}, lastMarkedAt=0, lastSeenSig='', forceScrollBot=false, lastLastMid=null, firstSnapDone=false, didInitialScroll=false;
   const renderData=(data, fromSnap=false)=>{
     latestData=data;
@@ -789,6 +812,7 @@ function mountChatRoom(container, key, opts, mode='popup'){
       greetBar.classList.add('hidden');
     }
     msgs.append(typEl);
+    renderQueued();
     if(searchInp.value.trim()) applySearchHighlights();
     if((!didInitialScroll&&visibleEntries.length)||forceScrollBot||sentNewByMe||prevDist<120){
       if(visibleEntries.length&&!didInitialScroll){
@@ -829,6 +853,8 @@ function mountChatRoom(container, key, opts, mode='popup'){
   },fail);
 
   const close=()=>{
+    if(mr&&mr.state==='recording'){ mr.onstop=null; mr.stop(); }
+    stopRecStream();
     q.off('value',onVal);
     root.child(`typing/${roomKey}/${me.uid}`).remove();
     box.remove();
@@ -869,12 +895,17 @@ function mountChatRoom(container, key, opts, mode='popup'){
     if(replyState[key]){ payload.replyTo=replyState[key]; delete replyState[key]; replyBar.classList.add('hidden'); }
     if(!isNetOnline){
       if(typeof pushOfflineQueue==='function') pushOfflineQueue({key,roomKey,isGroup,gid:opts.gid||null,uid:uid||null,ref,payload});
-      else offlineQueue.push({key,roomKey,ref,payload});
-      const qRow=el('div','flex justify-end mt-1.5'), qb=el('div','u078-bub u091-q px-3 py-2 rounded-2xl text-sm bg-blue-600/30 text-white max-w-[78%]');
-      qb.append(el('div','',t),el('div','text-[10px] text-blue-300 mt-0.5','Đang gửi...'));
-      qRow.append(qb); msgs.append(qRow); msgs.scrollTop=msgs.scrollHeight; syncNetBanner(false);
+      else offlineQueue.push({qid:'oq_'+Date.now(),key,roomKey,ref,payload});
+      renderQueued(); msgs.scrollTop=msgs.scrollHeight; syncNetBanner(false);
       window._refreshMsgListSnippets?.(); renderFriends();
     }else{
+      if(!isGroup&&uid){
+        if(!users[me.uid]?.dmPeers?.[uid]){
+          ((users[me.uid]||(users[me.uid]={})).dmPeers||(users[me.uid].dmPeers={}))[uid]=Date.now();
+          root.child(`users/${me.uid}/dmPeers/${uid}`).set(TS).catch(()=>{});
+        }
+        root.child(`users/${uid}/dmPeers/${me.uid}`).set(TS).catch(()=>{});
+      }
       ref.push(payload).catch(fail);
       if(/^@ai\b/i.test(t)&&checkAiCooldown(10000)){
         const q=t.replace(/^@ai\s*/i,'').trim()||'Chào bạn!';
@@ -888,7 +919,7 @@ function mountChatRoom(container, key, opts, mode='popup'){
 
   const ctrl={
     key,box,input,body,close,msgs,replyBar,replyTxt,ref,type:opts.type,roomKey,typEl,
-    syncHeader,syncPendingBar,syncNetBanner,syncBlockState,themeId,roomEmoji,
+    syncHeader,syncPendingBar,syncNetBanner,syncBlockState,renderQueued,themeId,roomEmoji,
     refreshSeen:()=>{
       const sig=JSON.stringify(chatReads[roomKey]||{});
       if(sig===lastSeenSig)return;
@@ -1035,13 +1066,18 @@ function renderMessage(mid,m,msgRef,msgs,ctx){
       const wv=el('span','w');
       const waveData=Array.isArray(m.wave)&&m.wave.length?m.wave:[0.3,0.6,0.9,0.45,0.8,0.5,0.7,1,0.4,0.65,0.85,0.5,0.35,0.75,0.6,0.4,0.55,0.3];
       const bars=waveData.slice(0,18).map(v=>{ const b=document.createElement('b'); b.style.height=Math.max(4,Math.round(v*18))+'px'; wv.append(b); return b; });
-      const fmtSec=sec=>`0:${String(Math.max(0,Math.round(sec))).padStart(2,'0')}`, durLbl=el('span','text-[10.5px] font-bold tabular-nums shrink-0 opacity-90',fmtSec(m.dur||1)), au=new Audio(m.audio);
-      au.defaultPlaybackRate=1; au.playbackRate=1; au.preservesPitch=true;
-      const togglePlay=e=>{ e.stopPropagation(); if(au.paused){ if(window._curVoice&&window._curVoice!==au)window._curVoice.pause(); window._curVoice=au; au.play().catch(()=>showToast('Trình duyệt không phát được định dạng voice này','amber')); playBtn.innerHTML='<i class="fas fa-pause"></i>'; }else au.pause(); };
+      const fmtSec=sec=>`0:${String(Math.max(0,Math.round(sec))).padStart(2,'0')}`, durLbl=el('span','text-[10.5px] font-bold tabular-nums shrink-0 opacity-90',fmtSec(m.dur||1));
+      let au=null;
+      const ensureAu=()=>{
+        if(au)return au;
+        au=new Audio(m.audio); au.defaultPlaybackRate=1; au.playbackRate=1; au.preservesPitch=true;
+        au.onpause=()=>{ playBtn.innerHTML='<i class="fas fa-play"></i>'; };
+        au.ontimeupdate=()=>{ const total=(isFinite(au.duration)&&au.duration>0)?au.duration:(m.dur||1); const lit=Math.round((au.currentTime/total)*bars.length); bars.forEach((b,k)=>b.classList.toggle('on',k<lit)); durLbl.textContent=fmtSec(au.currentTime); };
+        au.onended=()=>{ playBtn.innerHTML='<i class="fas fa-play"></i>'; bars.forEach(b=>b.classList.remove('on')); durLbl.textContent=fmtSec(m.dur||1); };
+        return au;
+      };
+      const togglePlay=e=>{ e.stopPropagation(); const a=ensureAu(); if(a.paused){ if(window._curVoice&&window._curVoice!==a)window._curVoice.pause(); window._curVoice=a; a.play().catch(()=>showToast('Trình duyệt không phát được định dạng voice này','amber')); playBtn.innerHTML='<i class="fas fa-pause"></i>'; }else a.pause(); };
       playBtn.onclick=togglePlay; wv.onclick=togglePlay;
-      au.onpause=()=>{ playBtn.innerHTML='<i class="fas fa-play"></i>'; };
-      au.ontimeupdate=()=>{ const total=(isFinite(au.duration)&&au.duration>0)?au.duration:(m.dur||1); const lit=Math.round((au.currentTime/total)*bars.length); bars.forEach((b,k)=>b.classList.toggle('on',k<lit)); durLbl.textContent=fmtSec(au.currentTime); };
-      au.onended=()=>{ playBtn.innerHTML='<i class="fas fa-play"></i>'; bars.forEach(b=>b.classList.remove('on')); durLbl.textContent=fmtSec(m.dur||1); };
       wrap.append(playBtn,wv,durLbl); bubble.append(wrap);
     }
     if(m.sharedStory){
@@ -2770,10 +2806,34 @@ function togglePcChatMenu(anchor){
   setTimeout(()=>document.addEventListener('click',function h(e){ if(!pan.contains(e.target)&&!anchor.contains(e.target)){ pan.remove(); _pcChatDraw=null; document.removeEventListener('click',h); } }),50);
 }
 
+const _watchedReadRooms={}, _watchedTypingRooms={};
+function watchChatReadRoom(rk){
+  if(!me||!rk||_watchedReadRooms[rk])return;
+  _watchedReadRooms[rk]=1;
+  root.child('chatRead/'+rk).on('value',s=>{
+    chatReads[rk]=s.val()||{};
+    Object.values(boxes).forEach(b=>{ if(b.roomKey===rk) b.refreshSeen&&b.refreshSeen(); });
+    if(window._fullChatBox?.roomKey===rk) window._fullChatBox.refreshSeen?.();
+    if(typeof updateChatBadges==='function') updateChatBadges();
+    renderFriends();
+    if(viewMode==='messages'&&!msgPageKey) renderMessagesPage();
+    if(typeof refreshPcChatMenu==='function') refreshPcChatMenu();
+  },()=>{});
+}
+function watchTypingRoom(rk){
+  if(!me||!rk||_watchedTypingRooms[rk])return;
+  _watchedTypingRooms[rk]=1;
+  root.child('typing/'+rk).on('value',s=>{
+    typingMap[rk]=s.val()||{};
+    updateTypingIndicators();
+  },()=>{});
+}
+
 let _chatWatchBootAt = 0;
 function watchChatItem(it){
   if(!_chatWatchBootAt) _chatWatchBootAt = Date.now();
   const key=it.type==='dm'?'u:'+it.id:'g:'+it.id, rk=it.type==='dm'?roomOf(it.id):'g_'+it.id;
+  watchChatReadRoom(rk); watchTypingRoom(rk);
   const watchKey=it.type==='dm'?it.id:'g:'+it.id;
   if(watched[watchKey]) return;
   watched[watchKey]={hasNew:false,lastMsgId:null};
@@ -2832,7 +2892,7 @@ function renderFriends(){
   const items=[];
   Object.keys(users).forEach(uid=>{
     if(uid===me.uid) return;
-    const rk=roomOf(uid), hasInteract=!!(friendsMap[me.uid]?.[uid]||chatReads[rk]||lastRoomMsgs[rk]||watched[uid]);
+    const rk=roomOf(uid), hasInteract=!!(friendsMap[me.uid]?.[uid]||users[me.uid]?.dmPeers?.[uid]||chatReads[rk]||lastRoomMsgs[rk]||watched[uid]);
     const it={type:'dm',id:uid,name:users[uid].name||'Người dùng'};
     if(hasInteract) watchChatItem(it);
     if(!shouldShowInChatList(uid)) return;

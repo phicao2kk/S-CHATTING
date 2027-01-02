@@ -17,7 +17,7 @@ function setRadarGpsBlocked(blocked, permDenied=false){
         ?'Trình duyệt đang <b>từ chối quyền Vị trí (GPS)</b>. Bạn bắt buộc phải cấp phép quyền GPS mới được sử dụng Rada.<br><span class="text-[11px] text-amber-300 block mt-1.5">Nếu trình duyệt không tự hiện hộp thoại hỏi lại: hãy bấm biểu tượng 🔒/⚙️ trên thanh địa chỉ (hoặc vào Cài đặt thiết bị → Vị trí) bật Cho phép, rồi bấm nút bên dưới.</span>'
         :'Bạn phải cấp phép quyền truy cập GPS trên trình duyệt mới được sử dụng tính năng Rada quét bạn ở gần.';
     }
-    if(btn) btn.querySelector('span').textContent=permDenied?'Đã bật, cấp phép & thử lại':'Cấp phép quyền GPS';
+    if(btn) btn.querySelector('span').textContent='Cấp phép quyền GPS';
   }
 }
 
@@ -74,7 +74,7 @@ function startRadarScanWithGps(){
 
 function requestRadarGpsPermission(){
   if(!navigator.geolocation) return showToast('Trình duyệt không hỗ trợ GPS','red');
-  const btn=$('radarGrantGpsBtn');
+  const btn=$('radarGrantGpsBtn'), t0=Date.now();
   if(btn){ btn.disabled=true; btn.querySelector('span').textContent='Đang yêu cầu quyền GPS...'; }
   navigator.geolocation.getCurrentPosition(pos=>{
     if(btn){ btn.disabled=false; btn.querySelector('span').textContent='Cấp phép quyền GPS'; }
@@ -85,11 +85,16 @@ function requestRadarGpsPermission(){
     root.child(`users/${me.uid}/geo`).set({lat:geo.lat,lon:geo.lon,acc,at:TS}).catch(()=>{});
     showToast('✓ Đã cấp quyền GPS! Đang quét Rada...','emerald');
     startRadarScanWithGps();
-  },err=>{
-    if(btn) btn.disabled=false;
+  },async err=>{
+    if(btn){ btn.disabled=false; btn.querySelector('span').textContent='Cấp phép quyền GPS'; }
     if(err&&err.code===1){
       setRadarGpsBlocked(true,true);
-      showToast('Bạn phải cấp quyền GPS mới được sử dụng Rada!','red');
+      if(Date.now()-t0<450){
+        const reloadNow=await webConfirm('Trình duyệt đang chặn tự bật hộp thoại GPS (hoặc bạn vừa bật lại ở biểu tượng 🔒 và cần tải lại trang). Hãy bật Cho phép Vị trí ở biểu tượng 🔒 rồi tải lại trang để áp dụng!','Tải lại trang',false);
+        if(reloadNow) location.reload();
+      }else{
+        showToast('Bạn phải cấp quyền GPS mới được sử dụng Rada!','red');
+      }
     }else{
       setRadarGpsBlocked(false);
       startRadarScanWithGps();
@@ -110,8 +115,15 @@ function updateRadarRangeUI(){
   if($('radarMaxSelect')){ $('radarMaxSelect').value=String(radarMaxBlips); $('radarMaxSelect')._syncUI?.(); }
   if($('radarGenderBadge')) $('radarGenderBadge').textContent=radarGender==='all'?'Cả hai':radarGender;
   if($('radarGenderSelect')){ $('radarGenderSelect').value=radarGender; $('radarGenderSelect')._syncUI?.(); }
+  if($('radarOnlineBtn')) $('radarOnlineBtn').className=`px-3.5 py-2.5 rounded-xl border font-bold text-xs sm:text-sm flex items-center gap-1.5 ${radarOnlyOnline?'bg-emerald-600/25 border-emerald-500 text-emerald-300':'bg-[#242526] border-white/10 text-gray-300'}`;
   if($('radarRingOuterLbl')) $('radarRingOuterLbl').textContent=radarRangeKm>0?fmtRng(radarRangeKm):'∞';
   if($('radarRingInnerLbl')) $('radarRingInnerLbl').textContent=radarRangeKm>0?fmtRng(radarRangeKm/2):'';
+}
+function toggleRadarOnline(){
+  radarOnlyOnline=!radarOnlyOnline; radarPage=0; radarListLimit=12;
+  updateRadarRangeUI();
+  $('radarPairDist')?.classList.add('hidden');
+  if(radarGpsGranted&&!radarUpdatingGps&&!radarScanning) renderRadarBlips(true);
 }
 function setRadarRange(km){
   radarRangeKm=km; radarPage=0; radarListLimit=12;
@@ -253,7 +265,7 @@ function renderRadarBlips(revealAll){
   circle.querySelectorAll('.u186-dv').forEach(x=>x.remove()); lines.replaceChildren(); res.replaceChildren();
   $('radarPagerBar')?.remove();
   const myGeo=users[me.uid]?.geo;
-  const allOthers=Object.keys(users).filter(uid=>uid!==me.uid&&!isBlocked(uid)&&(radarGender==='all'||(users[uid]?.gender||'')===radarGender)).map(uid=>{
+  const allOthers=Object.keys(users).filter(uid=>uid!==me.uid&&!isBlocked(uid)&&(radarGender==='all'||(users[uid]?.gender||'')===radarGender)&&(!radarOnlyOnline||isUserOnline(uid))).map(uid=>{
     const u=users[uid];
     if(!myGeo||!u.geo) return {uid,u,km:null,airKm:null,roadMin:null,isRoad:false};
     const airKm=haversineKm(myGeo.lat,myGeo.lon,u.geo.lat,u.geo.lon);
@@ -270,8 +282,8 @@ function renderRadarBlips(revealAll){
   if(radarPage>=totalPages) radarPage=0;
   const onCircle=circlePool.slice(radarPage*maxB,(radarPage+1)*maxB);
   const maxShowKm=radarRangeKm>0?radarRangeKm:Math.max(10,...inRange.map(o=>o.km||0));
-  const W=circle.clientWidth||290, C=W/2, minCR=C*0.29, maxCR=C*0.79;
-  const minD=onCircle.length<=8?44:(onCircle.length<=14?38:33);
+  const W=circle.clientWidth||290, C=W/2, minCR=C*0.29, maxCR=C*0.76;
+  const minD=onCircle.length<=6?54:(onCircle.length<=10?46:38);
 
   const pts=onCircle.map((item,idx)=>{
     const angle=(idx*137.508+26)*Math.PI/180;
@@ -280,7 +292,6 @@ function renderRadarBlips(revealAll){
     return {...item,idx,x:C+Math.sin(angle)*distR,y:C-Math.cos(angle)*distR};
   });
 
-  // Đẩy các điểm ra xa nhau để không bao giờ đè avatar hoặc đè tâm "Bạn"
   for(let it=0;it<32;it++){
     for(let i=0;i<pts.length;i++){
       for(let j=i+1;j<pts.length;j++){
@@ -317,42 +328,39 @@ function renderRadarBlips(revealAll){
     const gCls=u.gender==='Nam'?'is-male':(u.gender==='Nữ'?'is-female':'');
     const lineCol=u.gender==='Nam'?'#38bdf8':(u.gender==='Nữ'?'#f472b6':'#51CF66');
 
-    const lw=Math.max(62,Math.min(126,(shortNm.length+distText.length+3)*5.7+16)), lh=20;
+    const lw=Math.max(64,Math.min(126,(shortNm.length+distText.length+3)*5.7+16)), lh=20;
+    const clampX=lx=>Math.max(4,Math.min(W-lw-4,lx));
+    const clampY=ly=>Math.max(6,Math.min(W-lh-6,ly));
     const isTop=y<C, isLeft=x<C;
     const cands=[
-      {lx:x-lw/2,       ly:isTop?y-17-lh-3:y+17+3, pref:0},
-      {lx:isLeft?x+14-lw:x-14, ly:isTop?y-17-lh-3:y+17+3, pref:10},
-      {lx:isLeft?x-18-lw:x+18, ly:y-lh/2,          pref:18},
-      {lx:x-lw/2,       ly:isTop?y+17+3:y-17-lh-3, pref:35},
-      {lx:isLeft?x-14:x+14-lw, ly:isTop?y-17-lh-3:y+17+3, pref:45},
-      {lx:isLeft?x+14-lw:x-14, ly:isTop?y+17+3:y-17-lh-3, pref:55},
-      {lx:isLeft?x-14:x+14-lw, ly:isTop?y+17+3:y-17-lh-3, pref:65},
-      {lx:isLeft?x+18:x-18-lw, ly:y-lh/2,          pref:75}
+      {lx:clampX(x-lw/2),  ly:clampY(y+18),      pref:isTop?10:0},
+      {lx:clampX(x-lw/2),  ly:clampY(y-18-lh),   pref:isTop?0:10},
+      {lx:clampX(x-18-lw), ly:clampY(y-lh/2),    pref:isLeft?18:6},
+      {lx:clampX(x+18),    ly:clampY(y-lh/2),    pref:isLeft?6:18},
+      {lx:clampX(x-14-lw), ly:clampY(y+16),      pref:24},
+      {lx:clampX(x+14),    ly:clampY(y+16),      pref:26},
+      {lx:clampX(x-14-lw), ly:clampY(y-16-lh),   pref:28},
+      {lx:clampX(x+14),    ly:clampY(y-16-lh),   pref:30}
     ];
     let best=cands[0], bestScore=Infinity;
     cands.forEach(c=>{
-      let sc=c.pref;
-      if(c.lx<4) sc+=(4-c.lx)*150;
-      if(c.lx+lw>W-4) sc+=(c.lx+lw-(W-4))*150;
-      if(c.ly<6) sc+=(6-c.ly)*180;
-      if(c.ly+lh>W-6) sc+=(c.ly+lh-(W-6))*180;
       const r={x:c.lx,y:c.ly,w:lw,h:lh};
-      placedLabels.forEach(pl=>{ sc+=rectOverlap(r,pl,4)*28; });
-      blipRects.forEach((br,bi)=>{ if(bi!==idx) sc+=rectOverlap(r,br,2)*20; });
-      sc+=rectOverlap(r,centerRect,3)*24;
-      ringLblRects.forEach(rl=>{ sc+=rectOverlap(r,rl,2)*5; });
+      let sc=c.pref;
+      placedLabels.forEach(pl=>{ sc+=rectOverlap(r,pl,4)*30; });
+      blipRects.forEach((br,bi)=>{ sc+=rectOverlap(r,br,2)*(bi===idx?80:25); });
+      sc+=rectOverlap(r,centerRect,3)*28;
+      ringLblRects.forEach(rl=>{ sc+=rectOverlap(r,rl,2)*6; });
       if(sc<bestScore){ bestScore=sc; best=c; }
     });
-    const tooCrowded=bestScore>=2400;
-    if(!tooCrowded) placedLabels.push({x:best.lx,y:best.ly,w:lw,h:lh});
+    placedLabels.push({x:best.lx,y:best.ly,w:lw,h:lh});
 
-    const blip=el('button',`u186-dv ${gCls} ${tooCrowded?'compact':''} ${revealAll?'seen':''}`);
+    const blip=el('button',`u186-dv ${gCls} ${revealAll?'seen':''}`);
     blip.type='button';
     blip.style.left=(x/W*100).toFixed(2)+'%'; blip.style.top=(y/W*100).toFixed(2)+'%';
     const lbl=el('span','lbl');
     lbl.append(el('span','nm',shortNm),el('span','dst',`· ${distText}`));
-    lbl.style.left=(best.lx-x).toFixed(1)+'px';
-    lbl.style.top=(best.ly-y).toFixed(1)+'px';
+    lbl.style.left=(best.lx-(x-13)).toFixed(1)+'px';
+    lbl.style.top=(best.ly-(y-13)).toFixed(1)+'px';
     lbl.style.right='auto';
     lbl.style.transform='none';
 
@@ -364,16 +372,18 @@ function renderRadarBlips(revealAll){
       if(pd){
         const fmtDur=m=>m>=60?`${Math.floor(m/60)}g ${m%60?String(m%60).padStart(2,'0')+'p':''}`.trim():`${m}p`;
         const gIcon=u.gender==='Nam'?'<i class="fas fa-mars text-sky-400"></i>':(u.gender==='Nữ'?'<i class="fas fa-venus text-pink-400"></i>':'');
+        const onBadge=isUserOnline(uid)?'<span class="text-emerald-400">● Online</span> · ':'';
         const gpsTime=u.geo?.at?` · ${fmtTime(u.geo.at)}`:'';
         const accNote=inAccCircle?` (sai số ±${maxAcc} m)`:'';
-        const distInfo=km!=null?(isRoad?`🚗 ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}${gpsTime}`:`📍 ${distText}${accNote}${gpsTime}`):'Chưa bật GPS';
+        const distInfo=km!=null?(isRoad?`${onBadge}🚗 ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}${gpsTime}`:`${onBadge}📍 ${distText}${accNote}${gpsTime}`):`${onBadge}Chưa bật GPS`;
         pd.className='flex items-center justify-between gap-2 text-left bg-[#242526] border border-white/15 rounded-2xl px-3 py-2.5';
         pd.replaceChildren();
         const l=el('div','flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
         const txt=el('div','min-w-0');
         const nmRow=el('div','font-bold text-xs sm:text-sm flex items-center gap-1.5 truncate');
         nmRow.innerHTML=`<span class="truncate">${u.name||'Người dùng'}</span>${gIcon}`;
-        const subEl=el('div','text-[11px] font-semibold text-emerald-400 truncate',distInfo);
+        const subEl=el('div','text-[11px] font-semibold text-emerald-400 leading-snug');
+        subEl.innerHTML=distInfo;
         txt.append(nmRow,subEl);
         l.append(makeAvatar(uid,'w-9 h-9 text-xs'),txt);
         const r=el('div','flex items-center gap-1.5 shrink-0');
@@ -421,7 +431,8 @@ function renderRadarBlips(revealAll){
       const card=el('div','p-3 rounded-xl bg-[#242526] border border-white/10 flex items-center justify-between gap-2');
       const l=el('div','flex items-center gap-2.5 min-w-0 cursor-pointer'); l.onclick=()=>openProfilePage(uid);
       const fmtDur=m=>m>=60?`${Math.floor(m/60)}g ${m%60?String(m%60).padStart(2,'0')+'p':''}`.trim():`${m}p`;
-      const subLbl=km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}`:(inAcc?`📍 Rất gần (~${distText}, ±${maxAcc} m)`:`📍 Cách bạn ${distText}`)):'📍 Chưa bật GPS';
+      const onTxt=isUserOnline(uid)?'🟢 Online · ':'';
+      const subLbl=onTxt+(km!=null?(isRoad?`🚗 Đường bộ ${distText}${roadMin?` (~${fmtDur(roadMin)})`:''}`:(inAcc?`📍 Rất gần (~${distText}, ±${maxAcc} m)`:`📍 Cách bạn ${distText}`)):'📍 Chưa bật GPS');
       l.append(makeAvatar(uid,'w-10 h-10 text-sm'), (()=>{const m=el('div','min-w-0'); m.append(el('div','text-sm font-bold truncate',u.name||'Người dùng'),el('div',`text-[11px] font-semibold ${km!=null?'text-emerald-400':'text-gray-400'}`,subLbl)); return m;})());
       const btns=el('div','flex gap-1.5 shrink-0');
       const chatB=el('button','px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold','Nhắn'); chatB.onclick=()=>openChat(uid);
@@ -454,7 +465,7 @@ function renderRadarBlips(revealAll){
       }
     };
     sInp.oninput=()=>{ radarSearchKw=sInp.value; radarListLimit=12; drawCards(); };
-    onBtn.onclick=()=>{ radarOnlyOnline=!radarOnlyOnline; radarListLimit=12; onBtn.className=`px-3 py-1.5 rounded-lg text-xs font-bold border ${radarOnlyOnline?'bg-emerald-600/25 border-emerald-500 text-emerald-300':'bg-[#18191B] border-white/10 text-gray-300'}`; drawCards(); };
+    onBtn.onclick=toggleRadarOnline;
     drawCards();
 
     const rangeTxt=radarRangeKm>0?`trong phạm vi ${radarRangeKm>=1?radarRangeKm+' km':Math.round(radarRangeKm*1000)+' m'}`:'ở mọi khoảng cách';
@@ -983,7 +994,7 @@ auth.onAuthStateChanged(user=>{
     }
     if(typeof updateAdminReportBadges==='function') updateAdminReportBadges();
     if(typeof openOnboardingModal==='function')openOnboardingModal();
-    const sig=Object.entries(users).map(([u,v])=>`${u}|${v.name||''}|${v.username||''}|${v.bio||''}|${v.music||''}|${(v.avatar||'').length}|${(v.cover||'').length}|${v.work||''}|${v.school||''}|${v.address||''}|${v.hometown||''}|${v.birthday||''}|${v.relationship||''}|${v.gender||''}|${v.language||''}|${v.visitsCount||0}|${v.visitsNew||0}|${Object.entries(v.recentVisitors||{}).map(([k,x])=>k+':'+(x?.at||0)).join(',')}|${v.note?.at||''}|${v.note?.text||''}|${Object.keys(v.blocked||{}).join(',')}|${Object.keys(v.sentReqs||{}).join(',')}|${Object.keys(v.highlights||{}).length}|${v.profileLocked?1:0}`).join(';');
+    const sig=Object.entries(users).map(([u,v])=>`${u}|${v.name||''}|${v.username||''}|${v.bio||''}|${v.music||''}|${(v.avatar||'').length}|${(v.cover||'').length}|${v.work||''}|${v.school||''}|${v.address||''}|${v.hometown||''}|${v.birthday||''}|${v.relationship||''}|${v.gender||''}|${v.language||''}|${v.visitsCount||0}|${v.visitsNew||0}|${Object.entries(v.recentVisitors||{}).map(([k,x])=>k+':'+(x?.at||0)).join(',')}|${v.note?.at||''}|${v.note?.text||''}|${Object.keys(v.blocked||{}).join(',')}|${Object.keys(v.sentReqs||{}).join(',')}|${Object.keys(v.dmPeers||{}).join(',')}|${Object.keys(v.highlights||{}).length}|${v.profileLocked?1:0}`).join(';');
     const changed=sig!==_prevUsersSig;
     _prevUsersSig=sig;
     if(changed){
@@ -1044,18 +1055,23 @@ auth.onAuthStateChanged(user=>{
     if(viewMode==='feed') renderFeed();
     if(typeof checkRealtimeNotifs==='function') checkRealtimeNotifs('communities');
   },fail);
-  root.child('friends').on('value',s=>{ friendsMap=s.val()||{}; renderFriends(); if(typeof updateChatBadges==='function')updateChatBadges(); if(viewMode==='profile')renderProfilePage(); if(viewMode==='messages'&&(!msgPageKey||!window._fullChatBox))renderMessagesPage(); if(typeof refreshPcChatMenu==='function')refreshPcChatMenu(); if(viewMode==='radar'&&!radarScanning)renderRadarBlips(true); },fail);
+  root.child('friends/'+me.uid).on('value',s=>{ friendsMap[me.uid]=s.val()||{}; renderFriends(); if(typeof updateChatBadges==='function')updateChatBadges(); if(viewMode==='profile')renderProfilePage(); if(viewMode==='messages'&&(!msgPageKey||!window._fullChatBox))renderMessagesPage(); if(typeof refreshPcChatMenu==='function')refreshPcChatMenu(); if(viewMode==='radar'&&!radarScanning)renderRadarBlips(true); },fail);
   root.child('friendReqs/'+me.uid).on('value',s=>{ friendReqs=s.val()||{}; if(typeof checkRealtimeNotifs==='function')checkRealtimeNotifs('reqs'); else updateNotifBadge(); if(viewMode==='profile')renderProfilePage(); if(viewMode==='radar'&&!radarScanning)renderRadarBlips(true); },fail);
-  root.child('chatRead').on('value',s=>{
-    chatReads=s.val()||{};
-    Object.values(boxes).forEach(b=>b.refreshSeen&&b.refreshSeen());
-    window._fullChatBox?.refreshSeen?.();
-    if(typeof updateChatBadges==='function') updateChatBadges();
-    renderFriends();
-    if(viewMode==='messages'&&!msgPageKey) renderMessagesPage();
-    if(typeof refreshPcChatMenu==='function') refreshPcChatMenu();
-  },fail);
-  root.child('typing').on('value',s=>{ typingMap=s.val()||{}; updateTypingIndicators(); },fail);
+  if(!localStorage.getItem('schatPeersMigrated_'+me.uid)){
+    root.child('chatRead').once('value',s=>{
+      const allCr=s.val()||{}, patch={};
+      Object.entries(allCr).forEach(([rk,v])=>{
+        if(v&&rk.includes(me.uid)&&!rk.startsWith('g_')){
+          chatReads[rk]=v;
+          const other=rk.split('_').find(x=>x&&x!==me.uid);
+          if(other) patch[other]=v[other]||v[me.uid]||Date.now();
+        }
+      });
+      if(Object.keys(patch).length) root.child(`users/${me.uid}/dmPeers`).update(patch).catch(()=>{});
+      localStorage.setItem('schatPeersMigrated_'+me.uid,'1');
+      renderFriends();
+    },()=>{});
+  }
   if(typeof initLitChatListeners==='function') initLitChatListeners();
   setTimeout(()=>{ movePill($('feedPill'),document.querySelector('[data-ff="all"]')); applyRouteFromUrl(); },120);
 });
@@ -1064,7 +1080,12 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     document.querySelectorAll('.chat-menu,.u477-pk,.u074-pan,.u130-menu').forEach(x=>x.remove());
     closePeek(); closeAccountMenu();
-    document.querySelectorAll('.fixed').forEach(m=>{ if((m.id&&m.id.endsWith('Modal'))||m.id==='storyViewer') m.classList.add('hidden'); });
+    if($('storyViewer')&&!$('storyViewer').classList.contains('hidden')) closeStoryViewer();
+    if($('postViewModal')&&!$('postViewModal').classList.contains('hidden')) closePostView();
+    ['postGalleryModal','chatThemeModal','chatEmojiModal','chatMediaModal','ringtoneModal','cpEditPhotosModal','pickProfilePhotoModal','coverActionSheet','saveToColModal','seenListModal','visitorsModal'].forEach(id=>{
+      const m=$(id); if(m){ const x=m.querySelector('button'); if(id==='postGalleryModal'&&x)x.click(); else m.remove(); }
+    });
+    document.querySelectorAll('.fixed').forEach(m=>{ if(m.id&&m.id.endsWith('Modal')) m.classList.add('hidden'); });
   }
 });
 

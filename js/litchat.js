@@ -1343,6 +1343,7 @@ function renderLcGroupRoom(wrap, rid) {
     col.append(nameRow, bub); row.append(col);
     msgList.append(row);
   });
+  while (msgList.children.length > 80) msgList.firstChild.remove();
   if (addedAny && nearBottom) setTimeout(() => { chatBox.scrollTop = chatBox.scrollHeight; }, 10);
 
   // 7. Thanh điều khiển dưới cùng (chỉ cập nhật trạng thái)
@@ -2561,6 +2562,7 @@ function renderLcMatchRoom(wrap, mid) {
       row.append(el('div', `max-w-[78%] px-3.5 py-2 rounded-2xl text-xs sm:text-sm ${isMe ? 'bg-violet-600 text-white' : 'bg-[#242526]'}`, msg.text || ''));
       msgBox.append(row);
     });
+    while (msgBox.children.length > 100) msgBox.firstChild.remove();
     isFirstSnap = false;
     wrap._syncVoiceChatBadge?.();
     if (added) setTimeout(() => { msgBox.scrollTop = msgBox.scrollHeight; }, 10);
